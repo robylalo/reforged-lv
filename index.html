@@ -106,6 +106,9 @@ textarea.note-in{min-height:64px;resize:vertical}
 .weeks i[data-c="3"]{background:var(--on-accent)}
 .cnt .cap{font-size:11.5px;opacity:.85;display:flex;justify-content:space-between}
 .pill{font-size:13px;color:var(--accent);font-weight:600}
+.yd ul{margin:0;padding-left:18px;display:grid;gap:6px;font-size:14px}
+.yd h3{margin:0;font-family:var(--display);font-size:22px}
+.yd .dts{color:var(--muted);font-variant-numeric:tabular-nums}
 .addp{display:grid;grid-template-columns:1fr auto;gap:8px}
 .addp input{height:42px;border:1.5px solid var(--line);border-radius:8px;background:var(--bg);color:var(--fg);font:500 15px var(--body);padding:0 10px}
 button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,summary:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
@@ -145,21 +148,35 @@ let extra=[];
 function presenze(){return [...new Set(HIST.concat(sedute.map(s=>s.data),extra))].filter(d=>d>=START).sort()}
 function isoOf(dt){return dt.getFullYear()+"-"+String(dt.getMonth()+1).padStart(2,"0")+"-"+String(dt.getDate()).padStart(2,"0")}
 function monday(dt){const d=new Date(dt.getFullYear(),dt.getMonth(),dt.getDate());d.setDate(d.getDate()-((d.getDay()+6)%7));return d}
+/* sedute certe senza data, per anno (riferite da Roberto il 29/11/2026) */
+const UNDATED={"2026":{n:16,label:"luglio-settembre, senza data"}};
+function yearOf(d){return d.slice(0,4)}
+function yearCount(y){return presenze().filter(d=>yearOf(d)===y).length+((UNDATED[y]&&UNDATED[y].n)||0)}
+function yearsList(){const ys=new Set(presenze().map(yearOf).concat(Object.keys(UNDATED)));ys.add(today().slice(0,4));return [...ys].sort().reverse()}
+let openYear=null;
+const MESI=["gennaio","febbraio","marzo","aprile","maggio","giugno","luglio","agosto","settembre","ottobre","novembre","dicembre"];
+function yearDetail(y){
+  const ds=presenze().filter(d=>yearOf(d)===y);const u=UNDATED[y];
+  const byM={};ds.forEach(d=>{const m=+d.slice(5,7);(byM[m]=byM[m]||[]).push(d)});
+  const rows=Object.keys(byM).sort((a,b)=>a-b).map(m=>`<li><b>${MESI[m-1]}</b> · ${byM[m].length} · <span class="dts">${byM[m].map(d=>fmtDate(d)).join(", ")}</span></li>`).join("");
+  return `<section class="panel yd"><h3>${y}: ${yearCount(y)} volte in palestra</h3>
+    <ul>${u?`<li><b>${esc(u.label)}</b> · ${u.n}</li>`:""}${rows||(u?"":"<li>Nessuna seduta</li>")}</ul></section>`}
 function counterPanel(){
-  const P=presenze();const now=new Date();const t=today();
+  const P=presenze();const now=new Date();const t=today();const Y=t.slice(0,4);
   const mon=isoOf(monday(now));const month=t.slice(0,7);
   const wk=P.filter(d=>d>=mon).length, mo=P.filter(d=>d.startsWith(month)).length;
   const cells=[];const m0=monday(now);
   for(let i=11;i>=0;i--){const a=new Date(m0);a.setDate(a.getDate()-7*i);const b=new Date(a);b.setDate(b.getDate()+7);
     const A=isoOf(a),B=isoOf(b);cells.push({c:P.filter(d=>d>=A&&d<B).length,from:A})}
-  // settimane di fila con almeno 2 sedute (la settimana in corso conta solo se già a 2)
   let streak=0;for(let i=cells.length-1;i>=0;i--){if(cells[i].c>=2)streak++;else if(i===cells.length-1)continue;else break}
   return `<section class="cnt" aria-label="Contatore presenze">
-    <div class="big"><b>${P.length}</b><span>volte in palestra<br>sedute certe registrate</span></div>
+    <div class="big"><b>${yearCount(Y)}</b><span>volte in palestra<br>nel ${Y}</span></div>
     <div class="stats"><div><b>${wk}</b>questa settimana</div><div><b>${mo}</b>questo mese</div><div><b>${streak}</b>settimane di fila da 2+</div></div>
     <div class="weeks" role="img" aria-label="Sedute per settimana, ultime 12 settimane">${cells.map(x=>`<i data-c="${Math.min(3,x.c)}" title="settimana dal ${fmtDate(x.from)}: ${x.c}"></i>`).join("")}</div>
     <div class="cap"><span>12 settimane fa</span><span>questa settimana</span></div>
-  </section>`}
+  </section>
+  <div class="row years"><span class="lbl">Anni</span>${yearsList().map(y=>`<button type="button" class="chip" data-year="${y}" aria-pressed="${openYear===y}">${y}</button>`).join("")}</div>
+  ${openYear?yearDetail(openYear):""}`}
 const BOX={
   1:'<b>Spalla sx:</b> stop al primo fastidio davanti o sulla clavicola. Indolenzimento diffuso ok.',
   2:'<b>Ginocchio dx:</b> stop immediato se compare il dolore rotuleo interno. Indolenzimento muscolare diffuso ok.',
@@ -261,7 +278,7 @@ function renderDay(n){
     <header><h1>Giorno ${n} · ${esc(dayTitle(n))}</h1>
       <p class="sub">Seduta del <input id="dData" type="date" value="${esc(d.data)}" style="font:inherit;color:inherit;background:transparent;border:none;padding:0"> · scheda ${esc(scheda.scheda||"")}</p></header>
     <div class="box">${BOX[n]||""}</div>
-    <p class="pill">Seduta n. ${presenze().filter(x=>x!==d.data).length+1}</p>
+    <p class="pill">Seduta n. ${yearCount(d.data.slice(0,4))-(presenze().includes(d.data)?1:0)+1} del ${d.data.slice(0,4)}</p>
     <p class="warm">Riscaldamento: ${esc(scheda.riscaldamento||"")}.</p>
     <div class="list" id="exs"></div>
     <section class="panel" aria-labelledby="fineT">
@@ -395,6 +412,7 @@ function renderStorico(){
       if(db){try{await db.doc("sedute/"+s.key).delete()}catch(e){}}renderStorico()};
     h.appendChild(p);
   });
+  view.querySelectorAll("[data-year]").forEach(b=>b.onclick=()=>{openYear=openYear===b.dataset.year?null:b.dataset.year;const y=window.scrollY;renderStorico();window.scrollTo(0,y)});
   document.getElementById("pAdd").onclick=async()=>{const v=document.getElementById("pDate").value;const m=document.getElementById("pMsg");
     if(!v||v<START||v>today()){m.className="msg err";m.textContent="Scegli una data passata.";return}
     if(presenze().includes(v)){m.className="msg";m.textContent="Quel giorno è già contato.";return}
