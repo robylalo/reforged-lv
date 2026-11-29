@@ -138,9 +138,9 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,
 <script>
 "use strict";
 const EMBED=JSON.parse(document.getElementById("scheda-data").textContent);
-/* presenze dalla ripartenza (Registro carichi + sedute registrate in chat). 23/11 escluso: esecuzione non confermata */
-const START="2026-10-13";
-const HIST=["2026-10-13","2026-10-17","2026-10-19","2026-10-21","2026-10-24","2026-10-26","2026-10-28","2026-10-31","2026-11-02","2026-11-04","2026-11-07","2026-11-09","2026-11-12","2026-11-14","2026-11-16","2026-11-18"];
+/* solo presenze certe: 8/9 (ultima pre-stop nel Registro) + sedute registrate da ottobre. 26/8 e 23/11 esclusi: non confermati come singole sedute */
+const START="2026-01-01";
+const HIST=["2026-09-08","2026-10-13","2026-10-17","2026-10-19","2026-10-21","2026-10-24","2026-10-26","2026-10-28","2026-10-31","2026-11-02","2026-11-04","2026-11-07","2026-11-09","2026-11-12","2026-11-14","2026-11-16","2026-11-18"];
 let extra=[];
 function presenze(){return [...new Set(HIST.concat(sedute.map(s=>s.data),extra))].filter(d=>d>=START).sort()}
 function isoOf(dt){return dt.getFullYear()+"-"+String(dt.getMonth()+1).padStart(2,"0")+"-"+String(dt.getDate()).padStart(2,"0")}
@@ -155,7 +155,7 @@ function counterPanel(){
   // settimane di fila con almeno 2 sedute (la settimana in corso conta solo se già a 2)
   let streak=0;for(let i=cells.length-1;i>=0;i--){if(cells[i].c>=2)streak++;else if(i===cells.length-1)continue;else break}
   return `<section class="cnt" aria-label="Contatore presenze">
-    <div class="big"><b>${P.length}</b><span>volte in palestra<br>dalla ripartenza del 13/10</span></div>
+    <div class="big"><b>${P.length}</b><span>volte in palestra<br>sedute certe registrate</span></div>
     <div class="stats"><div><b>${wk}</b>questa settimana</div><div><b>${mo}</b>questo mese</div><div><b>${streak}</b>settimane di fila da 2+</div></div>
     <div class="weeks" role="img" aria-label="Sedute per settimana, ultime 12 settimane">${cells.map(x=>`<i data-c="${Math.min(3,x.c)}" title="settimana dal ${fmtDate(x.from)}: ${x.c}"></i>`).join("")}</div>
     <div class="cap"><span>12 settimane fa</span><span>questa settimana</span></div>
@@ -261,7 +261,7 @@ function renderDay(n){
     <header><h1>Giorno ${n} · ${esc(dayTitle(n))}</h1>
       <p class="sub">Seduta del <input id="dData" type="date" value="${esc(d.data)}" style="font:inherit;color:inherit;background:transparent;border:none;padding:0"> · scheda ${esc(scheda.scheda||"")}</p></header>
     <div class="box">${BOX[n]||""}</div>
-    <p class="pill">Seduta n. ${presenze().filter(x=>x!==d.data).length+1} dalla ripartenza</p>
+    <p class="pill">Seduta n. ${presenze().filter(x=>x!==d.data).length+1}</p>
     <p class="warm">Riscaldamento: ${esc(scheda.riscaldamento||"")}.</p>
     <div class="list" id="exs"></div>
     <section class="panel" aria-labelledby="fineT">
@@ -362,7 +362,7 @@ function renderStorico(){
   view.innerHTML=`<div class="list">
     <header><h1>Storico</h1></header>
     ${counterPanel()}
-    <section class="panel"><h2>Presenza dimenticata?</h2><p class="small">Aggiungi un giorno in cui ti sei allenato senza chiudere la seduta nell'app.</p>
+    <section class="panel"><h2>Presenza dimenticata?</h2><p class="small">Aggiungi un giorno in cui ti sei allenato di sicuro, anche prima di ottobre, se non l'hai chiuso nell'app.</p>
       <div class="addp"><input type="date" id="pDate" value="${today()}" aria-label="Data presenza"><button class="btn ghost" type="button" id="pAdd">Aggiungi</button></div>
       <p class="msg" id="pMsg" aria-live="polite"></p></section>
     <h2>Sedute salvate nell'app</h2><p class="sub" style="margin-top:-8px">${list.length?list.length+" sedute":"Nessuna seduta salvata"}${db?"":" · solo su questo telefono"}</p>
@@ -396,7 +396,7 @@ function renderStorico(){
     h.appendChild(p);
   });
   document.getElementById("pAdd").onclick=async()=>{const v=document.getElementById("pDate").value;const m=document.getElementById("pMsg");
-    if(!v||v<START||v>today()){m.className="msg err";m.textContent="Scegli una data tra il 13/10/2026 e oggi.";return}
+    if(!v||v<START||v>today()){m.className="msg err";m.textContent="Scegli una data passata.";return}
     if(presenze().includes(v)){m.className="msg";m.textContent="Quel giorno è già contato.";return}
     extra=extra.concat(v);LS.set("presenze-extra",extra);
     if(db){try{await db.doc("stato/presenze").set({extra})}catch(e){}}
