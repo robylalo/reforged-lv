@@ -207,7 +207,7 @@ function kgFrom(c){if(!c)return"";const s=String(c);if(/corpo libero/i.test(s))r
 function ripFrom(r){const m=String(r||"").match(/^\d+(?:\s*\+\s*\d+)*/);return m?m[0].replace(/\s+/g,""):""}
 /* versione breve: sottoinsieme della scheda (nessuna sostituzione) + addome e 10' di cardio. Stima: 45" per serie (80" se monolaterale), recuperi della scheda, 3' per cambio esercizio, 8' di riscaldamento */
 const SHORT={
-  1:[["L2-G1-01",3],["L2-G1-02",3],["L2-G1-04",2],["L2-G1-08",3],["ADD",3],["CARDIO",1]],
+  1:[["L2-G1-01",3],["L2-G1-02",3],["L2-G1-04",2],["L2-G1-05",2],["L2-G1-08",3],["ADD",3],["CARDIO",1]],
   2:[["L2-G2-01",3],["L2-G2-03",3],["L2-G2-04",3],["L2-G2-05",2],["ADD",3],["CARDIO",1]],
   3:[["L2-G3-02",3],["L2-G3-03",2],["L2-G3-04",3],["L2-G3-06",3],["ADD",3],["CARDIO",1]]};
 const UNI=new Set(["L2-G1-05","L2-G2-05","L2-G3-03","L2-G3-07"]);
@@ -302,7 +302,7 @@ function renderDay(n){
     <header><h1>Giorno ${dn(n)} · ${esc(dayTitle(dn(n)))}</h1>
       <p class="sub">Seduta del <input id="dData" type="date" value="${esc(d.data)}" style="font:inherit;color:inherit;background:transparent;border:none;padding:0"> · scheda ${esc(scheda.scheda||"")}</p></header>
     <div class="seg" role="group" aria-label="Versione della seduta"><button type="button" data-mode="" aria-pressed="${!isShort(n)}">Completa · ≈ ${estTot(dn(n))}'</button><button type="button" data-mode="b" aria-pressed="${isShort(n)}">Versione breve · ≈ ${estTot(dn(n)+"b")}'</button></div>
-    ${isShort(n)?`<p class="small">Versione breve: esercizi principali della scheda, meno serie, poi addome e 10' di cardio. RPE 7, niente cedimento. Stima con i recuperi della scheda e 3' per cambio esercizio: rispetta il timer.</p>`:""}
+    ${isShort(n)?`<p class="small">Versione breve: esercizi principali della scheda, meno serie, poi addome e 10' di cardio. RPE 7 nelle prime serie, <b>ultima serie a RPE 8</b> (1-2 ripetizioni di riserva). Resta a RPE 7 sulla panca senza spotter e se spalla o ginocchio danno fastidio. Stima con i recuperi della scheda e 3' per cambio esercizio: rispetta il timer.</p>`:""}
     <div class="box">${BOX[dn(n)]||""}</div>
     <p class="pill">Seduta n. ${yearCount(d.data.slice(0,4))-(presenze().includes(d.data)?1:0)+1} del ${d.data.slice(0,4)}</p>
     <p class="warm">Riscaldamento: ${esc(scheda.riscaldamento||"")}.</p>
@@ -358,7 +358,7 @@ function exCard(n,e){
   const prev=last&&e.tipo!=="cardio"?`<p class="prev"><span class="tag">ultima</span><b>${esc(setsText(last.sets,unit))}</b>${last.rpe?` · RPE ${esc(last.rpe)}`:""} (${fmtDate(last.data)})</p>`
                  :`<p class="prev"><span class="tag">rif.</span>${esc(e.riferimento||"nuovo")}</p>`;
   el.innerHTML=`<div class="top"><span class="n">${e.ordine}</span><span class="name">${esc(e.esercizio)}</span>${ld}</div>
-    <div class="meta"><span><b>${e.tipo==="cardio"?"10 minuti":e.serie+" × "+esc(e.ripetizioni)}</b></span>${e.tipo==="cardio"?"":`<span>recupero <b>${esc(e.recupero)}</b></span>`}<span>≈ ${Math.round(estSec(e)/60)}'</span></div>
+    <div class="meta"><span><b>${e.tipo==="cardio"?"10 minuti":e.serie+" × "+esc(e.ripetizioni)}</b></span>${e.tipo==="cardio"?"":`<span>recupero <b>${esc(e.recupero)}</b></span>`}<span>≈ ${Math.round(estSec(e)/60)}'</span>${isShort(n)&&e.tipo!=="cardio"&&!/addome/i.test(e.esercizio)?`<span>ultima serie <b>RPE 8</b></span>`:""}</div>
     ${prev}
     ${e.vincolo?`<p class="vinc">${esc(e.vincolo)}</p>`:""}
     ${e.nota_tecnica?`<details class="tech"><summary>Tecnica</summary><p>${esc(e.nota_tecnica)}</p></details>`:""}
