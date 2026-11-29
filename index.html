@@ -109,6 +109,9 @@ textarea.note-in{min-height:64px;resize:vertical}
 .yd ul{margin:0;padding-left:18px;display:grid;gap:6px;font-size:14px}
 .yd h3{margin:0;font-family:var(--display);font-size:22px}
 .yd .dts{color:var(--muted);font-variant-numeric:tabular-nums}
+.seg{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.seg button{font:600 14px var(--body);min-height:44px;border-radius:10px;border:1.5px solid var(--line);background:var(--card);color:var(--fg);cursor:pointer;padding:4px 8px}
+.seg button[aria-pressed="true"]{background:var(--fg);border-color:var(--fg);color:var(--bg)}
 .addp{display:grid;grid-template-columns:1fr auto;gap:8px}
 .addp input{height:42px;border:1.5px solid var(--line);border-radius:8px;background:var(--bg);color:var(--fg);font:500 15px var(--body);padding:0 10px}
 button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,summary:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
@@ -199,10 +202,30 @@ function fmtDate(iso,long){const [y,m,d]=iso.split("-").map(Number);const dt=new
   const g=["dom","lun","mar","mer","gio","ven","sab"][dt.getDay()];return long?`${g} ${d}/${m}/${y}`:`${d}/${m}`}
 function dayTitle(n){const g=(scheda.giorni||[]).find(x=>x.giorno===n);let t=g?g.titolo:"Giorno "+n;
   t=t.replace(/^Giorno\s*\d+\s*-\s*/i,"").replace(/\s*\(.*?\)\s*/g,"").replace(/\s*\+\s*/g,", ");return t.charAt(0).toUpperCase()+t.slice(1)}
-function exOf(n){return (scheda.esercizi||[]).filter(e=>e.giorno===n).sort((a,b)=>a.ordine-b.ordine)}
 function restSec(r){if(!r)return 0;const m=String(r).match(/(\d+)\s*'/);const s=String(r).match(/(\d+)\s*"/);return (m?+m[1]*60:0)+(s?+s[1]:0)}
 function kgFrom(c){if(!c)return"";const s=String(c);if(/corpo libero/i.test(s))return"";const m=s.match(/^(\d+(?:[.,]\d+)?)\s*kg/i);return m?m[1]:s}
 function ripFrom(r){const m=String(r||"").match(/^\d+(?:\s*\+\s*\d+)*/);return m?m[0].replace(/\s+/g,""):""}
+/* versione breve: sottoinsieme della scheda (nessuna sostituzione) + addome e 10' di cardio. Stima: 45" per serie (80" se monolaterale), recuperi della scheda, 3' per cambio esercizio, 8' di riscaldamento */
+const SHORT={
+  1:[["L2-G1-01",3],["L2-G1-02",3],["L2-G1-04",2],["L2-G1-08",3],["ADD",3],["CARDIO",1]],
+  2:[["L2-G2-01",3],["L2-G2-03",3],["L2-G2-04",3],["L2-G2-05",2],["ADD",3],["CARDIO",1]],
+  3:[["L2-G3-02",3],["L2-G3-03",2],["L2-G3-04",3],["L2-G3-06",3],["ADD",3],["CARDIO",1]]};
+const UNI=new Set(["L2-G1-05","L2-G2-05","L2-G3-03","L2-G3-07"]);
+function dn(k){return parseInt(k,10)}
+function isShort(k){return String(k).endsWith("b")}
+function exOf(k){const n=dn(k);const allEx=scheda.esercizi||[];
+  const all=allEx.filter(e=>e.giorno===n).sort((a,b)=>a.ordine-b.ordine);
+  if(!isShort(k))return all;
+  const addRef=all.find(e=>/addome/i.test(e.esercizio))||allEx.find(e=>/addome/i.test(e.esercizio));
+  return (SHORT[n]||[]).map(([id,s],i)=>{
+    if(id==="CARDIO")return {id:"BR-CARDIO",giorno:n,ordine:i+1,esercizio:"Cardio",serie:1,ripetizioni:"10'",recupero:"—",carico:null,
+      riferimento:"cyclette, tapis roulant o ellittica",nota_tecnica:"Ritmo moderato-sostenuto: respiri forte ma riesci a dire frasi brevi.",
+      vincolo:n===2?"Ginocchio dx: dopo le gambe meglio cyclette o ellittica.":null,tipo:"cardio"};
+    const e=id==="ADD"?addRef:allEx.find(x=>x.id===id);if(!e)return null;
+    return Object.assign({},e,{ordine:i+1,serie:s});
+  }).filter(Boolean)}
+function estSec(e){if(e.tipo==="cardio")return 600;const ex=UNI.has(e.id)?80:45;return e.serie*ex+(e.serie-1)*(restSec(e.recupero)||45)+180}
+function estTot(k){return Math.round((480+exOf(k).reduce((a,e)=>a+estSec(e),0))/60)}
 function unitOf(e){return /foro/i.test(e.carico||"")?"":"kg"}
 
 /* ultima esecuzione registrata nell'app per un esercizio */
@@ -223,7 +246,7 @@ function newDraft(n){
     const last=lastFor(e.id);
     const kg=last&&last.sets.length?last.sets[last.sets.length-1].kg:kgFrom(e.carico);
     const rip=ripFrom(e.ripetizioni);
-    d.ex[e.id]={sets:Array.from({length:e.serie},()=>({kg:kg||"",rip,done:false})),rpe:"",nota:""};
+    d.ex[e.id]=e.tipo==="cardio"?{sets:[{kg:"10",rip:"",done:false}],rpe:"",nota:""}:{sets:Array.from({length:e.serie},()=>({kg:kg||"",rip,done:false})),rpe:"",nota:""};
   }
   return d;
 }
@@ -247,18 +270,19 @@ function touch(n,rerenderCard){
 /* ---------- riepilogo ---------- */
 function summary(d){
   const n=d.giorno;const L=[];
-  L.push(`Seduta Level 2 · Giorno ${n} (${dayTitle(n)}) · ${fmtDate(d.data,true)}`);
+  L.push(`Seduta Level 2 · Giorno ${dn(n)}${isShort(n)?" versione breve":""} (${dayTitle(dn(n))}) · ${fmtDate(d.data,true)}`);
   exOf(n).forEach((e,i)=>{
     const x=d.ex[e.id];const done=(x?x.sets:[]).filter(s=>s.done);
     let line=`${i+1}. ${e.esercizio}: `;
     if(!done.length)line+="non fatto";
+    else if(e.tipo==="cardio")line+=`${done[0].kg||"?"} min${done[0].rip?" · livello "+done[0].rip:""}`;
     else{line+=setsText(done,unitOf(e));if(/foro/i.test(e.carico||"")&&!/foro/i.test(done[0].kg||""))line+=" (fori)";
       if(done.length<e.serie)line+=` [${done.length}/${e.serie} serie]`;
       if(x.rpe)line+=` · RPE ${x.rpe}`}
     if(x&&x.nota)line+=` · ${x.nota}`;
     L.push(line);
   });
-  const v=[];const main=n===2?"ginocchio":"spalla";
+  const v=[];const main=dn(n)===2?"ginocchio":"spalla";
   if(d.spalla||main==="spalla")v.push("Spalla sx: "+(d.spalla||"non indicato"));
   if(d.ginocchio||main==="ginocchio")v.push("Ginocchio dx: "+(d.ginocchio||"non indicato"));
   L.push(v.join(" · "));
@@ -275,9 +299,11 @@ function renderDay(n){
   const d=getDraft(n);const list=exOf(n);
   view.innerHTML=`
   <div class="list">
-    <header><h1>Giorno ${n} · ${esc(dayTitle(n))}</h1>
+    <header><h1>Giorno ${dn(n)} · ${esc(dayTitle(dn(n)))}</h1>
       <p class="sub">Seduta del <input id="dData" type="date" value="${esc(d.data)}" style="font:inherit;color:inherit;background:transparent;border:none;padding:0"> · scheda ${esc(scheda.scheda||"")}</p></header>
-    <div class="box">${BOX[n]||""}</div>
+    <div class="seg" role="group" aria-label="Versione della seduta"><button type="button" data-mode="" aria-pressed="${!isShort(n)}">Completa · ≈ ${estTot(dn(n))}'</button><button type="button" data-mode="b" aria-pressed="${isShort(n)}">Versione breve · ≈ ${estTot(dn(n)+"b")}'</button></div>
+    ${isShort(n)?`<p class="small">Versione breve: esercizi principali della scheda, meno serie, poi addome e 10' di cardio. RPE 7, niente cedimento. Stima con i recuperi della scheda e 3' per cambio esercizio: rispetta il timer.</p>`:""}
+    <div class="box">${BOX[dn(n)]||""}</div>
     <p class="pill">Seduta n. ${yearCount(d.data.slice(0,4))-(presenze().includes(d.data)?1:0)+1} del ${d.data.slice(0,4)}</p>
     <p class="warm">Riscaldamento: ${esc(scheda.riscaldamento||"")}.</p>
     <div class="list" id="exs"></div>
@@ -293,6 +319,7 @@ function renderDay(n){
       <button class="btn danger" type="button" id="bReset">Azzera seduta</button>
     </section>
   </div>`;
+  view.querySelectorAll("[data-mode]").forEach(b=>b.onclick=()=>{LS.set("modo-g"+dn(n),b.dataset.mode);renderDay(b.dataset.mode?dn(n)+"b":dn(n));window.scrollTo(0,0)});
   const wrap=document.getElementById("exs");
   list.forEach(e=>wrap.appendChild(exCard(n,e)));
   document.getElementById("dData").onchange=ev=>{d.data=ev.target.value||today();touch(n)};
@@ -327,11 +354,11 @@ function exCard(n,e){
   const el=document.createElement("section");el.className="ex";
   const last=lastFor(e.id,d.data+"-g"+n);
   const shownLoad=last&&last.sets.length?last.sets[last.sets.length-1].kg:(e.carico&&!/corpo libero/i.test(e.carico)?e.carico:null);
-  const ld=shownLoad?`<span class="load">${esc(shownLoad)}${/^\d+([.,]\d+)?$/.test(shownLoad)&&unit?" kg":""}</span>`:(/corpo libero/i.test(e.carico||"")?`<span class="load tbd">corpo libero</span>`:`<span class="load tbd">da definire</span>`);
-  const prev=last?`<p class="prev"><span class="tag">ultima</span><b>${esc(setsText(last.sets,unit))}</b>${last.rpe?` · RPE ${esc(last.rpe)}`:""} (${fmtDate(last.data)})</p>`
+  const ld=e.tipo==="cardio"?`<span class="load">10'</span>`:shownLoad?`<span class="load">${esc(shownLoad)}${/^\d+([.,]\d+)?$/.test(shownLoad)&&unit?" kg":""}</span>`:(/corpo libero/i.test(e.carico||"")?`<span class="load tbd">corpo libero</span>`:`<span class="load tbd">da definire</span>`);
+  const prev=last&&e.tipo!=="cardio"?`<p class="prev"><span class="tag">ultima</span><b>${esc(setsText(last.sets,unit))}</b>${last.rpe?` · RPE ${esc(last.rpe)}`:""} (${fmtDate(last.data)})</p>`
                  :`<p class="prev"><span class="tag">rif.</span>${esc(e.riferimento||"nuovo")}</p>`;
   el.innerHTML=`<div class="top"><span class="n">${e.ordine}</span><span class="name">${esc(e.esercizio)}</span>${ld}</div>
-    <div class="meta"><span><b>${e.serie} × ${esc(e.ripetizioni)}</b></span><span>recupero <b>${esc(e.recupero)}</b></span></div>
+    <div class="meta"><span><b>${e.tipo==="cardio"?"10 minuti":e.serie+" × "+esc(e.ripetizioni)}</b></span>${e.tipo==="cardio"?"":`<span>recupero <b>${esc(e.recupero)}</b></span>`}<span>≈ ${Math.round(estSec(e)/60)}'</span></div>
     ${prev}
     ${e.vincolo?`<p class="vinc">${esc(e.vincolo)}</p>`:""}
     ${e.nota_tecnica?`<details class="tech"><summary>Tecnica</summary><p>${esc(e.nota_tecnica)}</p></details>`:""}
@@ -343,8 +370,8 @@ function exCard(n,e){
   x.sets.forEach((s,i)=>{
     const r=document.createElement("div");r.className="set";
     r.innerHTML=`<button type="button" class="chk" aria-pressed="${s.done}" aria-label="${esc(e.esercizio)} serie ${i+1} fatta">S${i+1}</button>
-      <label class="fld"><input id="kg-${e.id}-${i}" type="text" ${unit&&!/foro/i.test(s.kg)?'inputmode="decimal"':''} value="${esc(s.kg)}" aria-label="Carico serie ${i+1}"><span>${unit||"foro"}</span></label>
-      <label class="fld"><input id="rp-${e.id}-${i}" type="text" inputmode="numeric" value="${esc(s.rip)}" aria-label="Ripetizioni serie ${i+1}"><span>rip</span></label>`;
+      <label class="fld"><input id="kg-${e.id}-${i}" type="text" ${unit&&!/foro/i.test(s.kg)?'inputmode="decimal"':''} value="${esc(s.kg)}" aria-label="Carico serie ${i+1}"><span>${e.tipo==="cardio"?"min":(unit||"foro")}</span></label>
+      <label class="fld"><input id="rp-${e.id}-${i}" type="text" inputmode="numeric" value="${esc(s.rip)}" aria-label="${e.tipo==="cardio"?"Livello":"Ripetizioni serie "+(i+1)}"><span>${e.tipo==="cardio"?"liv.":"rip"}</span></label>`;
     const [b]=r.getElementsByTagName("button");const [kg,rp]=r.getElementsByTagName("input");
     kg.oninput=()=>{s.kg=kg.value.trim();
       // propaga il nuovo carico alle serie successive non ancora fatte
@@ -375,7 +402,7 @@ async function saveSession(d,testo){
 
 /* ---------- storico ---------- */
 function renderStorico(){
-  const list=sedute.slice().sort((a,b)=>b.data.localeCompare(a.data)||b.giorno-a.giorno);
+  const list=sedute.slice().sort((a,b)=>b.data.localeCompare(a.data)||dn(b.giorno)-dn(a.giorno));
   view.innerHTML=`<div class="list">
     <header><h1>Storico</h1></header>
     ${counterPanel()}
@@ -401,7 +428,7 @@ function renderStorico(){
   const h=document.getElementById("hist");
   list.forEach(s=>{
     const p=document.createElement("section");p.className="panel";
-    p.innerHTML=`<h3>${fmtDate(s.data,true)} · Giorno ${s.giorno}</h3><pre></pre>
+    p.innerHTML=`<h3>${fmtDate(s.data,true)} · Giorno ${dn(s.giorno)}${isShort(s.giorno)?" breve":""}</h3><pre></pre>
       <div class="btns"><button class="btn ghost" type="button" data-a="copy">Copia riepilogo</button><button class="btn danger" type="button" data-a="del">Elimina</button></div><p class="msg" aria-live="polite"></p>`;
     const txt=s.testo||summary(s);p.querySelector("pre").textContent=txt;
     const msg=p.querySelector(".msg");
@@ -475,7 +502,7 @@ function route(){
   const cur=["g1","g2","g3","storico"].includes(v)?v:(LS.get("ultima-vista","g1"));
   LS.set("ultima-vista",cur);
   document.querySelectorAll("#nav a").forEach(a=>a.setAttribute("aria-current",a.dataset.v===cur?"page":"false"));
-  if(cur==="storico")renderStorico();else renderDay(+cur.slice(1));
+  if(cur==="storico")renderStorico();else{const g=+cur.slice(1);renderDay(LS.get("modo-g"+g,"")==="b"?g+"b":g)}
 }
 window.addEventListener("hashchange",()=>{route();window.scrollTo(0,0)});
 route();
@@ -487,7 +514,7 @@ statusText();
 try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}
 if("serviceWorker" in navigator){window.addEventListener("load",()=>navigator.serviceWorker.register("sw.js").catch(()=>{}))}
 function backupObj(){return {app:"reforged-lv",versione:1,esportato:new Date().toISOString(),sedute,extra,scheda:scheda===EMBED?null:scheda,
-  bozze:[1,2,3].map(n=>LS.get("bozza-g"+n,null)).filter(Boolean)}}
+  bozze:[1,2,3,"1b","2b","3b"].map(n=>LS.get("bozza-g"+n,null)).filter(Boolean)}}
 </script>
 
 </body></html>
