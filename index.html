@@ -112,6 +112,17 @@ textarea.note-in{min-height:64px;resize:vertical}
 .seg{display:grid;grid-template-columns:1fr 1fr;gap:6px}
 .seg button{font:600 14px var(--body);min-height:44px;border-radius:10px;border:1.5px solid var(--line);background:var(--card);color:var(--fg);cursor:pointer;padding:4px 8px}
 .seg button[aria-pressed="true"]{background:var(--fg);border-color:var(--fg);color:var(--bg)}
+.ex .donesum{display:none}
+.ex.collapsed{padding-block:10px}
+.ex.collapsed>:not(.top):not(.donesum){display:none}
+.ex.collapsed .donesum{display:block;text-align:left;font:500 13.5px var(--body);color:var(--accent);background:none;border:none;padding:0;cursor:pointer}
+.ex.collapsed .load{font-size:20px}
+.sbar{grid-column:1/-1;display:flex;align-items:center;gap:12px;background:var(--card);border:1.5px solid var(--accent);border-radius:10px;padding:6px 6px 6px 12px;font-variant-numeric:tabular-nums}
+.sbar #sbT{font-family:var(--display);font-size:22px;font-weight:700;color:var(--accent);min-width:64px}
+.sbar #sbS{flex:1;font-size:13px;color:var(--muted)}
+.sbar button{font:600 14px var(--body);height:36px;padding:0 14px;border-radius:8px;border:none;background:var(--accent);color:var(--on-accent);cursor:pointer}
+.sumpre{white-space:pre-wrap;font:12.5px/1.45 ui-monospace,SFMono-Regular,Menlo,monospace;margin:0;background:var(--bg);border-radius:8px;padding:8px 10px}
+nav a .oggi{display:inline-block;width:7px;height:7px;border-radius:50%;background:currentColor;margin-left:4px;vertical-align:2px}
 .addp{display:grid;grid-template-columns:1fr auto;gap:8px}
 .addp input{height:42px;border:1.5px solid var(--line);border-radius:8px;background:var(--bg);color:var(--fg);font:500 15px var(--body);padding:0 10px}
 button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,summary:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
@@ -123,6 +134,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,
   <a href="#g2" data-v="g2">G2<span class="d">Gambe</span></a>
   <a href="#g3" data-v="g3">G3<span class="d">Dorso</span></a>
   <a href="#storico" data-v="storico">Storico<span class="d">sedute</span></a>
+  <div class="sbar" id="sbar" hidden><span id="sbT">da iniziare</span><span id="sbS"></span><button type="button" id="sbEnd">Termina</button></div>
 </nav>
 
 <div class="wrap">
@@ -286,6 +298,7 @@ function summary(d){
   if(d.spalla||main==="spalla")v.push("Spalla sx: "+(d.spalla||"non indicato"));
   if(d.ginocchio||main==="ginocchio")v.push("Ginocchio dx: "+(d.ginocchio||"non indicato"));
   L.push(v.join(" · "));
+  if(d.durata)L.push(`Durata: ${d.durata} min`);
   if(d.note)L.push(`Note: ${d.note}`);
   return L.join("\n");
 }
@@ -302,27 +315,42 @@ async function markSent(keys){
   if(db){for(const k of keys){try{await db.doc("sedute/"+k).update({inviata:true})}catch(e){}}}else LS.set("sedute-locali",sedute)}
 
 /* ---------- vista seduta ---------- */
+function nextDay(){
+  const l=sedute.slice().sort((a,b)=>(b.data+(b.chiusaIl||"")).localeCompare(a.data+(a.chiusaIl||"")));
+  return l.length?(dn(l[0].giorno)%3)+1:1}
+function setCount(d){let a=0,t=0;Object.values(d.ex||{}).forEach(x=>(x.sets||[]).forEach(s=>{t++;if(s.done)a++}));return [a,t]}
+let curKey=null;
+function fmtDur(ms){const m=Math.floor(ms/60000);return Math.floor(m/60)?Math.floor(m/60)+"h "+String(m%60).padStart(2,"0"):m+"'"}
+function updateBar(){
+  const bar=document.getElementById("sbar");if(!bar)return;
+  if(curKey==null){bar.hidden=true;return}
+  const d=drafts[curKey];if(!d){bar.hidden=true;return}
+  bar.hidden=false;const [a,t]=setCount(d);
+  document.getElementById("sbT").textContent=d.inizio?fmtDur(Date.now()-d.inizio):"da iniziare";
+  document.getElementById("sbS").textContent=`${a}/${t} serie`}
+setInterval(updateBar,15000);
 function renderDay(n){
-  const d=getDraft(n);const list=exOf(n);
+  curKey=n;
+  const d=getDraft(n);const list=exOf(n);const today_=nextDay()===dn(n);
   view.innerHTML=`
   <div class="list">
     <header><h1>Giorno ${dn(n)} · ${esc(dayTitle(dn(n)))}</h1>
       <p class="sub">Seduta del <input id="dData" type="date" value="${esc(d.data)}" style="font:inherit;color:inherit;background:transparent;border:none;padding:0"> · scheda ${esc(scheda.scheda||"")}</p></header>
+    ${today_?`<p class="pill">Oggi tocca a questo giorno · seduta n. ${yearCount(d.data.slice(0,4))-(presenze().includes(d.data)?1:0)+1} del ${d.data.slice(0,4)}</p>`
+            :`<p class="small">Secondo la rotazione oggi tocca <a href="#g${nextDay()}">Giorno ${nextDay()}</a>.</p>`}
     <div class="seg" role="group" aria-label="Versione della seduta"><button type="button" data-mode="" aria-pressed="${!isShort(n)}">Completa · ≈ ${estTot(dn(n))}'</button><button type="button" data-mode="b" aria-pressed="${isShort(n)}">Versione breve · ≈ ${estTot(dn(n)+"b")}'</button></div>
     ${isShort(n)?`<p class="small">Versione breve: esercizi principali della scheda, meno serie, poi addome e 10' di cardio. RPE 7 nelle prime serie, <b>ultima serie a RPE 8</b> (1-2 ripetizioni di riserva). Resta a RPE 7 sulla panca senza spotter e se spalla o ginocchio danno fastidio. Stima con i recuperi della scheda e 3' per cambio esercizio: rispetta il timer.</p>`:""}
     <div class="box">${BOX[dn(n)]||""}</div>
-    <p class="pill">Seduta n. ${yearCount(d.data.slice(0,4))-(presenze().includes(d.data)?1:0)+1} del ${d.data.slice(0,4)}</p>
     <p class="warm">Riscaldamento: ${esc(scheda.riscaldamento||"")}.</p>
     <div class="list" id="exs"></div>
     <section class="panel" aria-labelledby="fineT">
-      <h2 id="fineT">Fine seduta</h2>
+      <h2 id="fineT" tabindex="-1">Fine seduta</h2>
       ${stateRow("spalla","Spalla sx",d.spalla)}
       ${stateRow("ginocchio","Ginocchio dx",d.ginocchio)}
       <label class="small" for="dNote">Note generali</label>
       <textarea class="note-in" id="dNote" placeholder="Es. panca occupata, fatto con manubri">${esc(d.note)}</textarea>
-      <div class="btns"><button class="btn" type="button" id="bSum">Invia riepilogo</button><button class="btn ghost" type="button" id="bClose">Chiudi seduta</button></div>
+      <button class="btn" type="button" id="bClose">Termina allenamento</button>
       <p class="msg" id="sMsg" aria-live="polite"></p>
-      <textarea class="out" id="sOut" readonly hidden aria-label="Testo del riepilogo"></textarea>
       <button class="btn danger" type="button" id="bReset">Azzera seduta</button>
     </section>
   </div>`;
@@ -333,23 +361,40 @@ function renderDay(n){
   document.getElementById("dNote").oninput=ev=>{d.note=ev.target.value;touch(n)};
   view.querySelectorAll("[data-state]").forEach(b=>b.onclick=()=>{const k=b.dataset.state;d[k]=d[k]===b.dataset.val?"":b.dataset.val;touch(n);
     view.querySelectorAll(`[data-state="${k}"]`).forEach(x=>x.setAttribute("aria-pressed",String(d[k]===x.dataset.val)))});
-  const out=document.getElementById("sOut"),msg=document.getElementById("sMsg");
-  document.getElementById("bSum").onclick=async()=>{const t=summary(d);out.value=t;out.hidden=false;
-    if(await sendText(t,msg,out)){d.inviata=true;touch(n);const k=d.data+"-g"+n;if(sedute.some(x=>x.key===k))markSent([k])}};
+  const msg=document.getElementById("sMsg");
   const bClose=document.getElementById("bClose");
   bClose.onclick=async()=>{
-    if(!bClose.dataset.armed){bClose.dataset.armed="1";bClose.textContent="Conferma: salva in storico";setTimeout(()=>{if(bClose.isConnected){delete bClose.dataset.armed;bClose.textContent="Chiudi seduta"}},4000);return}
-    const t=summary(d);out.value=t;out.hidden=false;
+    if(!bClose.dataset.armed){bClose.dataset.armed="1";bClose.textContent="Conferma: termina e salva";setTimeout(()=>{if(bClose.isConnected){delete bClose.dataset.armed;bClose.textContent="Termina allenamento"}},4000);return}
+    if(d.inizio)d.durata=Math.max(1,Math.round((Date.now()-d.inizio)/60000));
+    const t=summary(d);
     const ok=await saveSession(d,t);
-    if(ok){msg.className="msg";msg.textContent="Seduta salvata nello storico. Riepilogo qui sotto, pronto da copiare.";
-      delete drafts[n];try{localStorage.removeItem("bozza-g"+n)}catch(e){}if(db)db.doc("stato/bozza-g"+n).delete().catch(()=>{});
-      bClose.textContent="Salvata";bClose.disabled=true}
-    else{msg.className="msg err";msg.textContent="Salvataggio non riuscito. La bozza resta sul telefono: riprova o copia il riepilogo."}
+    if(ok){delete drafts[n];try{localStorage.removeItem("bozza-g"+n)}catch(e){}if(db)db.doc("stato/bozza-g"+n).delete().catch(()=>{});
+      clearInterval(T.id);tEl.hidden=true;renderDone(d,t);window.scrollTo(0,0)}
+    else{msg.className="msg err";msg.textContent="Salvataggio non riuscito. La bozza resta sul telefono: riprova."}
   };
   const bReset=document.getElementById("bReset");
   bReset.onclick=()=>{
     if(!bReset.classList.contains("armed")){bReset.classList.add("armed");bReset.textContent="Tocca di nuovo per azzerare";setTimeout(()=>{if(bReset.isConnected){bReset.classList.remove("armed");bReset.textContent="Azzera seduta"}},4000);return}
     drafts[n]=newDraft(n);touch(n);renderDay(n);window.scrollTo(0,0)};
+  updateBar();
+}
+function renderDone(d,t){
+  curKey=null;updateBar();
+  const key=d.data+"-g"+d.giorno;const Y=d.data.slice(0,4);const [a]=setCount(d);
+  view.innerHTML=`<div class="list">
+    <header><h1>Allenamento salvato</h1><p class="sub">Giorno ${dn(d.giorno)}${isShort(d.giorno)?" versione breve":""} · ${fmtDate(d.data,true)}</p></header>
+    <section class="cnt" aria-label="Riepilogo seduta">
+      <div class="big"><b>${yearCount(Y)}</b><span>volte in palestra<br>nel ${Y}</span></div>
+      <div class="stats"><div><b>${d.durata||"—"}</b>minuti</div><div><b>${a}</b>serie fatte</div><div><b>G${nextDay()}</b>prossimo giorno</div></div>
+    </section>
+    <section class="panel"><h2>Riepilogo</h2><pre class="sumpre"></pre>
+      <div class="btns"><button class="btn" type="button" id="fSend">Invia</button><button class="btn ghost" type="button" id="fDone">Fatto</button></div>
+      <p class="msg" id="fMsg" aria-live="polite"></p>
+      <p class="small">Senza rete tocca Fatto: la seduta resta "da inviare" nello Storico.</p></section></div>`;
+  view.querySelector(".sumpre").textContent=t;
+  const m=document.getElementById("fMsg");
+  document.getElementById("fSend").onclick=async()=>{if(await sendText(t,m,null)){await markSent([key]);document.getElementById("fSend").textContent="Inviato"}};
+  document.getElementById("fDone").onclick=()=>{const h="#g"+nextDay();if(location.hash===h)route();else location.hash=h};
 }
 function stateRow(k,label,val){
   const opts=[["ok",""],["indolenzito","mid"],["fastidio","bad"]];
@@ -357,22 +402,36 @@ function stateRow(k,label,val){
 }
 function exCard(n,e){
   const d=getDraft(n);const x=d.ex[e.id];const unit=unitOf(e);
-  const el=document.createElement("section");el.className="ex";
+  const el=document.createElement("section");el.className="ex";el.dataset.id=e.id;
   const last=lastFor(e.id,d.data+"-g"+n);
   const shownLoad=last&&last.sets.length?last.sets[last.sets.length-1].kg:(e.carico&&!/corpo libero/i.test(e.carico)?e.carico:null);
   const ld=e.tipo==="cardio"?`<span class="load">10'</span>`:shownLoad?`<span class="load">${esc(shownLoad)}${/^\d+([.,]\d+)?$/.test(shownLoad)&&unit?" kg":""}</span>`:(/corpo libero/i.test(e.carico||"")?`<span class="load tbd">corpo libero</span>`:`<span class="load tbd">da definire</span>`);
   const prev=last&&e.tipo!=="cardio"?`<p class="prev"><span class="tag">ultima</span><b>${esc(setsText(last.sets,unit))}</b>${last.rpe?` · RPE ${esc(last.rpe)}`:""} (${fmtDate(last.data)})</p>`
                  :`<p class="prev"><span class="tag">rif.</span>${esc(e.riferimento||"nuovo")}</p>`;
   el.innerHTML=`<div class="top"><span class="n">${e.ordine}</span><span class="name">${esc(e.esercizio)}</span>${ld}</div>
+    <button type="button" class="donesum" aria-label="Riapri ${esc(e.esercizio)}"></button>
     <div class="meta"><span><b>${e.tipo==="cardio"?"10 minuti":e.serie+" × "+esc(e.ripetizioni)}</b></span>${e.tipo==="cardio"?"":`<span>recupero <b>${esc(e.recupero)}</b></span>`}<span>≈ ${Math.round(estSec(e)/60)}'</span>${isShort(n)&&e.tipo!=="cardio"&&!/addome/i.test(e.esercizio)?`<span>ultima serie <b>RPE 8</b></span>`:""}</div>
     ${prev}
     ${e.vincolo?`<p class="vinc">${esc(e.vincolo)}</p>`:""}
     ${e.nota_tecnica?`<details class="tech"><summary>Tecnica</summary><p>${esc(e.nota_tecnica)}</p></details>`:""}
     <div class="sets"></div>
     <div class="row"><span class="lbl">RPE ultima</span>${["6","7","8","9","10"].map(v=>`<button type="button" class="chip" data-rpe="${v}" aria-pressed="${x.rpe===v}">${v}</button>`).join("")}</div>
-    <input class="note-in" type="text" id="nt-${e.id}" placeholder="Nota (facoltativa)" value="${esc(x.nota)}">`;
-  const sets=el.querySelector(".sets");
-  const refresh=()=>{el.classList.toggle("done",x.sets.every(s=>s.done))};
+    <input class="note-in" type="text" id="nt-${e.id}" placeholder="Nota (facoltativa)" value="${esc(x.nota)}">
+    <button type="button" class="btn ghost next" hidden>Fatto · esercizio successivo</button>`;
+  const sets=el.querySelector(".sets");const nextB=el.querySelector(".next");const sum=el.querySelector(".donesum");
+  const allDone=()=>x.sets.every(s=>s.done);
+  const refresh=()=>{const dn_=allDone();el.classList.toggle("done",dn_);nextB.hidden=!dn_;
+    if(!dn_)el.classList.remove("collapsed");
+    const ds=x.sets.filter(s=>s.done);
+    sum.textContent="✓ "+(e.tipo==="cardio"?`${ds[0]?ds[0].kg:""} min`:setsText(ds,unit))+(x.rpe?` · RPE ${x.rpe}`:"")+" · tocca per riaprire"};
+  el.collapse=()=>{if(allDone())el.classList.add("collapsed")};
+  sum.onclick=()=>{el.classList.remove("collapsed")};
+  nextB.onclick=()=>{el.classList.add("collapsed");
+    const nx=[...document.querySelectorAll("#exs .ex")].find(c=>!c.classList.contains("done"));
+    const target=nx||document.getElementById("fineT");
+    const rm=window.matchMedia&&window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const y=target.getBoundingClientRect().top+window.scrollY-(document.getElementById("nav").offsetHeight+8);
+    window.scrollTo({top:y,behavior:rm?"auto":"smooth"})};
   x.sets.forEach((s,i)=>{
     const r=document.createElement("div");r.className="set";
     r.innerHTML=`<button type="button" class="chk" aria-pressed="${s.done}" aria-label="${esc(e.esercizio)} serie ${i+1} fatta">S${i+1}</button>
@@ -380,20 +439,24 @@ function exCard(n,e){
       <label class="fld"><input id="rp-${e.id}-${i}" type="text" inputmode="numeric" value="${esc(s.rip)}" aria-label="${e.tipo==="cardio"?"Livello":"Ripetizioni serie "+(i+1)}"><span>${e.tipo==="cardio"?"liv.":"rip"}</span></label>`;
     const [b]=r.getElementsByTagName("button");const [kg,rp]=r.getElementsByTagName("input");
     kg.oninput=()=>{s.kg=kg.value.trim();
-      // propaga il nuovo carico alle serie successive non ancora fatte
       for(let j=i+1;j<x.sets.length;j++){if(!x.sets[j].done){x.sets[j].kg=s.kg;const f=document.getElementById(`kg-${e.id}-${j}`);if(f)f.value=s.kg}}
-      touch(n)};
-    rp.oninput=()=>{s.rip=rp.value.trim();touch(n)};
-    b.onclick=()=>{s.done=!s.done;b.setAttribute("aria-pressed",String(s.done));touch(n);refresh();
-      if(s.done){const last=i===x.sets.length-1;const sec=restSec(e.recupero);
-        if(sec)startTimer(sec,e.esercizio,last?"recupero, poi esercizio successivo":`recupero prima di S${i+2}`)}
+      touch(n);refresh()};
+    rp.oninput=()=>{s.rip=rp.value.trim();touch(n);refresh()};
+    b.onclick=()=>{s.done=!s.done;b.setAttribute("aria-pressed",String(s.done));
+      if(s.done&&!d.inizio)d.inizio=Date.now();
+      touch(n);refresh();updateBar();
+      if(s.done){
+        // chiude in una riga gli esercizi già finiti
+        document.querySelectorAll("#exs .ex.done").forEach(c=>{if(c!==el&&c.collapse)c.collapse()});
+        const lastSet=i===x.sets.length-1;const sec=restSec(e.recupero);
+        if(sec)startTimer(sec,e.esercizio,lastSet?"recupero, poi esercizio successivo":`recupero prima di S${i+2}`)}
       wake()};
     sets.appendChild(r);
   });
-  el.querySelectorAll("[data-rpe]").forEach(b=>b.onclick=()=>{x.rpe=x.rpe===b.dataset.rpe?"":b.dataset.rpe;touch(n);
+  el.querySelectorAll("[data-rpe]").forEach(b=>b.onclick=()=>{x.rpe=x.rpe===b.dataset.rpe?"":b.dataset.rpe;touch(n);refresh();
     el.querySelectorAll("[data-rpe]").forEach(c=>c.setAttribute("aria-pressed",String(x.rpe===c.dataset.rpe)))});
   el.querySelector(`#nt-${CSS.escape(e.id)}`).oninput=ev=>{x.nota=ev.target.value;touch(n)};
-  refresh();
+  refresh();if(allDone())el.classList.add("collapsed");
   return el;
 }
 
@@ -514,12 +577,15 @@ document.addEventListener("visibilitychange",()=>{if(document.visibilityState===
 /* ---------- routing ---------- */
 function route(){
   const v=(location.hash||"").slice(1);
-  const cur=["g1","g2","g3","storico"].includes(v)?v:(LS.get("ultima-vista","g1"));
-  LS.set("ultima-vista",cur);
+  const cur=["g1","g2","g3","storico"].includes(v)?v:"g"+nextDay();
+  document.querySelectorAll("#nav a .oggi").forEach(x=>x.remove());
+  const ta=document.querySelector(`#nav a[data-v="g${nextDay()}"]`);if(ta){const i=document.createElement("i");i.className="oggi";i.title="oggi";ta.firstChild.after(i)}
   document.querySelectorAll("#nav a").forEach(a=>a.setAttribute("aria-current",a.dataset.v===cur?"page":"false"));
-  if(cur==="storico")renderStorico();else{const g=+cur.slice(1);renderDay(LS.get("modo-g"+g,"")==="b"?g+"b":g)}
+  if(cur==="storico"){curKey=null;updateBar();renderStorico()}else{const g=+cur.slice(1);renderDay(LS.get("modo-g"+g,"")==="b"?g+"b":g)}
 }
 window.addEventListener("hashchange",()=>{route();window.scrollTo(0,0)});
+document.getElementById("sbEnd").onclick=()=>{const f=document.getElementById("fineT");if(!f)return;
+  const y=f.getBoundingClientRect().top+window.scrollY-(document.getElementById("nav").offsetHeight+8);window.scrollTo({top:y});f.focus({preventScroll:true})};
 route();
 
 /* ---------- offline e backup ---------- */
