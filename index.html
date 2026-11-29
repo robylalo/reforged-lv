@@ -5,10 +5,10 @@
 <link rel="apple-touch-icon" href="icon-192.png">
 <style>:root{padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}body{margin:0}img{max-width:100%}[hidden]{display:none!important}</style>
 </head><body>
-<title>Diario Level 2</title>
+<title>ReForged LV</title>
 <meta name="theme-color" content="#1f7a56">
 <meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="Allenamento">
+<meta name="apple-mobile-web-app-title" content="ReForged LV">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Inter:wght@400;500;600&display=swap">
 <style>
 /* Layout: app a una colonna per il telefono in palestra. Tab giorni in alto, schede esercizio, barra recupero fissa in basso. */
@@ -404,11 +404,11 @@ function renderStorico(){
   const bMsg=document.getElementById("bMsg");
   document.getElementById("bExp").onclick=()=>{
     const blob=new Blob([JSON.stringify(backupObj(),null,1)],{type:"application/json"});
-    const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download="diario-allenamento-backup-"+today()+".json";
+    const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download="reforged-lv-backup-"+today()+".json";
     document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1000);
     LS.set("ultimo-backup",today());statusText();bMsg.className="msg";bMsg.textContent="Backup salvato in Download."};
   document.getElementById("fBak").onchange=async ev=>{const f=ev.target.files[0];if(!f)return;
-    try{const j=JSON.parse(await f.text());if(j.app!=="diario-allenamento"||!Array.isArray(j.sedute))throw 0;
+    try{const j=JSON.parse(await f.text());if(!["reforged-lv","diario-allenamento"].includes(j.app)||!Array.isArray(j.sedute))throw 0;
       const map=new Map(sedute.map(x=>[x.key,x]));j.sedute.forEach(x=>{if(x&&x.key)map.set(x.key,x)});sedute=[...map.values()];LS.set("sedute-locali",sedute);
       extra=[...new Set(extra.concat(j.extra||[]))];LS.set("presenze-extra",extra);
       if(j.scheda&&Array.isArray(j.scheda.esercizi)){scheda=j.scheda;LS.set("scheda",scheda)}
@@ -464,11 +464,11 @@ route();
 
 /* ---------- offline e backup ---------- */
 function statusText(){const b=LS.get("ultimo-backup",null);
-  statusEl.textContent="Dati salvati su questo telefono · "+(b?"ultimo backup "+fmtDate(b,true):"nessun backup ancora: fallo dallo Storico")}
+  statusEl.textContent="ReForged LV · dati salvati su questo telefono · "+(b?"ultimo backup "+fmtDate(b,true):"nessun backup ancora: fallo dallo Storico")}
 statusText();
 try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}
 if("serviceWorker" in navigator){window.addEventListener("load",()=>navigator.serviceWorker.register("sw.js").catch(()=>{}))}
-function backupObj(){return {app:"diario-allenamento",versione:1,esportato:new Date().toISOString(),sedute,extra,scheda:scheda===EMBED?null:scheda,
+function backupObj(){return {app:"reforged-lv",versione:1,esportato:new Date().toISOString(),sedute,extra,scheda:scheda===EMBED?null:scheda,
   bozze:[1,2,3].map(n=>LS.get("bozza-g"+n,null)).filter(Boolean)}}
 </script>
 

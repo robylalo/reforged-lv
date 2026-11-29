@@ -1,4 +1,4 @@
-# Diario allenamento
+# ReForged LV
 
 App personale (PWA) per tracciare le sedute in palestra: schede per esercizio, kg e ripetizioni per serie, timer di recupero, contatore presenze e riepilogo da condividere.
 
