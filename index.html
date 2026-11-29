@@ -1,0 +1,475 @@
+<!doctype html><html lang="it"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>:root{padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}body{margin:0}img{max-width:100%}[hidden]{display:none!important}</style>
+</head><body>
+<title>Diario Level 2</title>
+<meta name="theme-color" content="#1f7a56">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Allenamento">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Inter:wght@400;500;600&display=swap">
+<style>
+/* Layout: app a una colonna per il telefono in palestra. Tab giorni in alto, schede esercizio, barra recupero fissa in basso. */
+:root{
+  --bg:#f3f5f4; --card:#ffffff; --fg:#17201c; --muted:#5b6862; --line:#d9e0dc;
+  --accent:#1f7a56; --accent-soft:#e1f1e9; --on-accent:#ffffff; --warn:#a4570f; --warn-soft:#fbeedd; --bad:#b3261e;
+  --display:"Barlow Condensed","Arial Narrow",system-ui,sans-serif;
+  --body:"Inter",system-ui,-apple-system,sans-serif;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#111614; --card:#1a211e; --fg:#e6ece9; --muted:#9aa8a1; --line:#2c3632;
+  --accent:#5cc597; --accent-soft:#1f3a2e; --on-accent:#0d1411; --warn:#f0a95e; --warn-soft:#3a2a18; --bad:#f2867d; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#111614; --card:#1a211e; --fg:#e6ece9; --muted:#9aa8a1; --line:#2c3632;
+  --accent:#5cc597; --accent-soft:#1f3a2e; --on-accent:#0d1411; --warn:#f0a95e; --warn-soft:#3a2a18; --bad:#f2867d; color-scheme:dark}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--fg);font-family:var(--body);font-size:15px;line-height:1.45}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:10;background:var(--bg)}
+.wrap{max-width:640px;margin:0 auto;padding-block:12px 120px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));display:grid;gap:14px}
+nav{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background:var(--bg);padding-block:8px;display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+nav a{font:600 15px var(--body);text-align:center;text-decoration:none;color:var(--fg);border:1.5px solid var(--line);border-radius:10px;padding:9px 4px;background:var(--card)}
+nav a[aria-current="page"]{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+nav a .d{display:block;font-weight:500;font-size:11px;opacity:.8}
+h1{font-family:var(--display);font-size:32px;line-height:1.05;margin:0;text-wrap:balance;letter-spacing:.01em}
+h2{font-family:var(--display);font-size:24px;margin:0}
+.sub{color:var(--muted);margin:4px 0 0;font-size:14px}
+.box{background:var(--warn-soft);border-radius:10px;padding:10px 12px;font-size:14px}
+.box b{color:var(--warn)}
+.warm{font-size:14px;color:var(--muted);margin:0}
+.list{display:grid;gap:10px}
+.ex{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px;display:grid;gap:8px}
+.ex.done{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
+.top{display:flex;align-items:baseline;gap:10px}
+.n{font-family:var(--display);font-size:22px;color:var(--muted);min-width:18px}
+.name{font-weight:600;flex:1;min-width:0}
+.load{font-family:var(--display);font-size:26px;font-weight:700;color:var(--accent);white-space:nowrap;font-variant-numeric:tabular-nums}
+.load.tbd{color:var(--muted);font-size:18px}
+.meta{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums}
+.meta b{color:var(--fg);font-weight:600}
+.prev{font-size:13px;margin:0;color:var(--muted)}
+.prev b{color:var(--fg);font-weight:600}
+.tag{display:inline-block;font-size:10.5px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;background:var(--accent-soft);color:var(--accent);border-radius:999px;padding:1px 7px;margin-right:4px;vertical-align:1px}
+details.tech summary{font-size:13px;color:var(--muted);cursor:pointer}
+details.tech p{font-size:13.5px;margin:6px 0 0}
+.vinc{font-size:13px;color:var(--warn);margin:0}
+.sets{display:grid;gap:6px}
+.set{display:grid;grid-template-columns:52px 1fr 1fr;gap:8px;align-items:center}
+.set .chk{font:600 14px var(--body);height:42px;border-radius:8px;border:1.5px solid var(--line);background:transparent;color:var(--fg);cursor:pointer}
+.set .chk[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+.fld{position:relative}
+.fld input{width:100%;height:42px;border:1.5px solid var(--line);border-radius:8px;background:var(--bg);color:var(--fg);font:600 16px var(--body);padding:0 34px 0 10px;font-variant-numeric:tabular-nums}
+.fld span{position:absolute;right:9px;top:50%;transform:translateY(-50%);font-size:12px;color:var(--muted);pointer-events:none}
+.row{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.row .lbl{font-size:13px;color:var(--muted);margin-right:2px}
+.chip{font:600 13px var(--body);min-width:38px;height:34px;padding:0 10px;border-radius:999px;border:1.5px solid var(--line);background:transparent;color:var(--fg);cursor:pointer}
+.chip[aria-pressed="true"]{background:var(--fg);border-color:var(--fg);color:var(--bg)}
+.chip.bad[aria-pressed="true"]{background:var(--bad);border-color:var(--bad);color:var(--card)}
+.chip.mid[aria-pressed="true"]{background:var(--warn);border-color:var(--warn);color:var(--card)}
+.note-in{width:100%;border:1.5px solid var(--line);border-radius:8px;background:var(--bg);color:var(--fg);font:400 14px var(--body);padding:8px 10px}
+textarea.note-in{min-height:64px;resize:vertical}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;display:grid;gap:10px}
+.btn{font:600 15px var(--body);height:46px;padding:0 16px;border-radius:10px;border:1.5px solid var(--accent);background:var(--accent);color:var(--on-accent);cursor:pointer}
+.btn.ghost{background:transparent;color:var(--accent)}
+.btn.danger{border-color:var(--bad);background:transparent;color:var(--bad)}
+.btn.danger.armed{background:var(--bad);color:var(--card)}
+.btns{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.out{width:100%;min-height:170px;font:13px/1.45 ui-monospace,SFMono-Regular,Menlo,monospace;border:1.5px solid var(--line);border-radius:8px;background:var(--bg);color:var(--fg);padding:10px}
+.msg{font-size:13.5px;margin:0;color:var(--accent);min-height:1.2em}
+.msg.err{color:var(--bad)}
+.small{font-size:13px;color:var(--muted);margin:0}
+.hist{display:grid;gap:10px}
+.hist .panel h3{margin:0;font-size:15px}
+.hist pre{white-space:pre-wrap;font:12.5px/1.45 ui-monospace,SFMono-Regular,Menlo,monospace;margin:0;background:var(--bg);border-radius:8px;padding:8px 10px}
+.timer{position:fixed;left:0;right:0;bottom:0;z-index:20;background:var(--fg);color:var(--bg);padding:10px max(16px,env(safe-area-inset-right,0px)) calc(10px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px))}
+.timer .in{max-width:640px;margin:0 auto;display:flex;align-items:center;gap:12px}
+.timer .t{font-family:var(--display);font-size:34px;font-weight:700;font-variant-numeric:tabular-nums;min-width:78px}
+.timer .w{flex:1;min-width:0;font-size:13px;line-height:1.3}
+.timer .w b{display:block;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.timer button{font:600 14px var(--body);height:38px;padding:0 12px;border-radius:8px;border:1.5px solid var(--bg);background:transparent;color:var(--bg);cursor:pointer}
+.timer.end{background:var(--accent);color:var(--on-accent)}
+.timer.end button{border-color:var(--on-accent);color:var(--on-accent)}
+.bar{height:4px;border-radius:2px;background:color-mix(in srgb,var(--bg) 30%,transparent);margin-top:6px;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--bg);width:0}
+.status{font-size:12px;color:var(--muted);text-align:center;margin:0}
+.cnt{background:var(--accent);color:var(--on-accent);border-radius:14px;padding:14px 16px;display:grid;gap:10px}
+.cnt .big{display:flex;align-items:baseline;gap:10px}
+.cnt .big b{font-family:var(--display);font-size:64px;line-height:.9;font-variant-numeric:tabular-nums}
+.cnt .big span{font-size:14px;line-height:1.3}
+.cnt .stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;font-size:12px}
+.cnt .stats b{display:block;font-family:var(--display);font-size:26px;line-height:1;font-variant-numeric:tabular-nums}
+.weeks{display:grid;grid-template-columns:repeat(12,1fr);gap:4px}
+.weeks i{display:block;aspect-ratio:1;max-width:100%;border-radius:4px;background:color-mix(in srgb,var(--on-accent) 14%,transparent);position:relative}
+.weeks i[data-c="1"]{background:color-mix(in srgb,var(--on-accent) 40%,transparent)}
+.weeks i[data-c="2"]{background:color-mix(in srgb,var(--on-accent) 70%,transparent)}
+.weeks i[data-c="3"]{background:var(--on-accent)}
+.cnt .cap{font-size:11.5px;opacity:.85;display:flex;justify-content:space-between}
+.pill{font-size:13px;color:var(--accent);font-weight:600}
+.addp{display:grid;grid-template-columns:1fr auto;gap:8px}
+.addp input{height:42px;border:1.5px solid var(--line);border-radius:8px;background:var(--bg);color:var(--fg);font:500 15px var(--body);padding:0 10px}
+button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,summary:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+@media (prefers-reduced-motion:no-preference){.bar i{transition:width .9s linear}}
+</style>
+
+<nav id="nav" aria-label="Sedute">
+  <a href="#g1" data-v="g1">G1<span class="d">Push</span></a>
+  <a href="#g2" data-v="g2">G2<span class="d">Gambe</span></a>
+  <a href="#g3" data-v="g3">G3<span class="d">Dorso</span></a>
+  <a href="#storico" data-v="storico">Storico<span class="d">sedute</span></a>
+</nav>
+
+<div class="wrap">
+  <main id="view"></main>
+  <p class="status" id="status">Archivio: in collegamento…</p>
+</div>
+
+<div class="timer" id="timer" hidden>
+  <div class="in">
+    <span class="t" id="tT">0:00</span>
+    <span class="w"><b id="tName"></b><span id="tSub">recupero</span><div class="bar"><i id="tBar"></i></div></span>
+    <button type="button" id="tPlus">+30"</button>
+    <button type="button" id="tStop">Chiudi</button>
+  </div>
+</div>
+
+<script id="scheda-data" type="application/json">{"scheda":"Level 2","fonte":"level_2_roberto.pdf (Team Massi, ricevuta 23/11/2026)","riscaldamento":"5 min cyclette + riscaldamento articolare + 2 serie con poco peso","giorni":[{"giorno":1,"titolo":"Giorno 1 - Petto + spalle + tricipiti (nel PDF scritto 'bicipiti')"},{"giorno":2,"titolo":"Giorno 2 - Gambe + lombare"},{"giorno":3,"titolo":"Giorno 3 - Dorso + bicipiti (titolo assente nel PDF)"}],"nota":"Scheda importata as-is, nessuna sostituzione. carico = ultimo carico Level 1 per gli esercizi in comune; null = da definire. vincolo = solo segnalazione.","esercizi":[{"id":"L2-G1-01","giorno":1,"ordine":1,"esercizio":"Panca piana","serie":4,"ripetizioni":"6","recupero":"2'30\"","in_comune_level1":true,"equivalente_level1":"Panca piana (kg totali)","carico":"50 kg tot","riferimento":"50 tot 4x8 (9/11)","nota_tecnica":"Scapole addotte e depresse, discesa controllata, spinta esplosiva, glutei giù. Con spotter.","vincolo":null},{"id":"L2-G1-02","giorno":1,"ordine":2,"esercizio":"Panca 45° multipower","serie":3,"ripetizioni":"8","recupero":"2'","in_comune_level1":false,"equivalente_level1":null,"carico":null,"riferimento":"nuovo","nota_tecnica":"Bilanciere alla parte alta del petto, gomiti a circa 45°, non bloccare in alto. Annota il peso del bilanciere.","vincolo":"Spalla sx: l'inclinata carica il deltoide anteriore."},{"id":"L2-G1-03","giorno":1,"ordine":3,"esercizio":"Croci manubri panca 30°","serie":4,"ripetizioni":"10","recupero":"1'40\"","in_comune_level1":false,"equivalente_level1":null,"carico":null,"riferimento":"pec fly macchina 39 3x10 (16/11), non confrontabile","nota_tecnica":"Gomiti semiflessi e bloccati, tensione costante.","vincolo":"Spalla sx: l'allungamento in apertura stira deltoide anteriore e clavicola."},{"id":"L2-G1-04","giorno":1,"ordine":4,"esercizio":"Spinte a 90° manubri","serie":3,"ripetizioni":"8","recupero":"2'","in_comune_level1":false,"equivalente_level1":null,"carico":null,"riferimento":"shoulder press macchina 18 4x10 (16/11), non confrontabile","nota_tecnica":"Schiena aderente, addome contratto, manubri fino a orecchie/mento, non farli toccare.","vincolo":"Spalla sx: è overhead. Mai sotto il mento; stop al primo fastidio davanti."},{"id":"L2-G1-05","giorno":1,"ordine":5,"esercizio":"Alzate laterali al cavo singolo","serie":3,"ripetizioni":"8","recupero":"1'30\"","in_comune_level1":false,"equivalente_level1":null,"carico":null,"riferimento":"manubri 7 4x10 (16/11), non confrontabile","nota_tecnica":"Cavo all'altezza del polso, busto un po' in avanti, guida col gomito fino all'altezza della spalla.","vincolo":null},{"id":"L2-G1-06","giorno":1,"ordine":6,"esercizio":"Alzate posteriori da seduto","serie":4,"ripetizioni":"10","recupero":"1'30\"","in_comune_level1":false,"equivalente_level1":null,"carico":null,"riferimento":"fly inversa macchina 39 4x12 (16/11), non confrontabile","nota_tecnica":"Busto quasi parallelo al pavimento, gomiti un po' flessi, senza chiudere le scapole.","vincolo":null},{"id":"L2-G1-07","giorno":1,"ordine":7,"esercizio":"French press al cavo","serie":3,"ripetizioni":"12","recupero":"1'40\"","in_comune_level1":false,"equivalente_level1":null,"carico":null,"riferimento":"mai eseguita (sospesa nel Level 1)","nota_tecnica":"Gomiti stretti e fermi, muovi solo l'avambraccio, negativa controllata.","vincolo":"Spalla sx: la French press era sospesa perché overhead."},{"id":"L2-G1-08","giorno":1,"ordine":8,"esercizio":"Push down barra","serie":3,"ripetizioni":"10 · fermo 1\" in basso","recupero":"1'30\"","in_comune_level1":true,"equivalente_level1":"Push down (corda)","carico":"14 kg","riferimento":"corda 14 x3 + 18 x1, 4x12 (16/11)","nota_tecnica":"Gomiti ai fianchi, spalle basse, fermo in massima estensione. Il pacco salta da 14 a 18.","vincolo":null},{"id":"L2-G2-01","giorno":2,"ordine":1,"esercizio":"Belt squat","serie":4,"ripetizioni":"8","recupero":"2'30\"","in_comune_level1":false,"equivalente_level1":null,"carico":null,"riferimento":"nuovo","nota_tecnica":"Cintura salda sui fianchi, busto eretto, ginocchia in linea con le punte. La scheda dice almeno al parallelo.","vincolo":"Ginocchio dx: il parallelo è flessione profonda caricata."},{"id":"L2-G2-02","giorno":2,"ordine":2,"esercizio":"Leg extension","serie":3,"ripetizioni":"12 · negativa 2\"","recupero":"2'","in_comune_level1":true,"equivalente_level1":"Leg extension","carico":"45 kg","riferimento":"45 3x10 (18/11)","nota_tecnica":"Perno allineato al ginocchio, sali deciso, discesa lenta.","vincolo":null},{"id":"L2-G2-03","giorno":2,"ordine":3,"esercizio":"Pressa 90°","serie":3,"ripetizioni":"8 con fermo 5\" + 6","recupero":"2'","in_comune_level1":true,"equivalente_level1":"Pressa 90 gradi","carico":"52 kg","riferimento":"52 4x10 (18/11)","nota_tecnica":"Lombare aderente. Prime 8 con fermo in basso senza rimbalzo, poi subito 6 continue.","vincolo":"Ginocchio dx: il fermo tiene la flessione caricata. Piedi medio-alti."},{"id":"L2-G2-04","giorno":2,"ordine":4,"esercizio":"Stacchi rumeni manubri","serie":3,"ripetizioni":"10","recupero":"1'30\"","in_comune_level1":false,"equivalente_level1":null,"carico":null,"riferimento":"nuovo","nota_tecnica":"Ginocchia semiflesse, schiena neutra, manubri radenti, bacino indietro.","vincolo":null},{"id":"L2-G2-05","giorno":2,"ordine":5,"esercizio":"Leg curl in piedi","serie":3,"ripetizioni":"8","recupero":"1'","in_comune_level1":false,"equivalente_level1":null,"carico":null,"riferimento":"seduto 42,4 4x10 (18/11), non confrontabile","nota_tecnica":"Bacino sul cuscino, niente schiena inarcata, tallone verso il gluteo.","vincolo":null},{"id":"L2-G2-06","giorno":2,"ordine":6,"esercizio":"Hyperextension","serie":3,"ripetizioni":"10","recupero":"1'30\"","in_comune_level1":false,"equivalente_level1":null,"carico":"corpo libero","riferimento":"nuovo","nota_tecnica":"Cuscino sotto le creste iliache, colonna neutra, non iperestendere.","vincolo":null},{"id":"L2-G2-07","giorno":2,"ordine":7,"esercizio":"Interno coscia","serie":3,"ripetizioni":"10 · fermo 5\"","recupero":"1'30\"","in_comune_level1":true,"equivalente_level1":"Hip adduction Matrix (adduttori)","carico":"41,3 kg","riferimento":"41,3 3x12 (18/11)","nota_tecnica":"Schiena appoggiata, fermo in massima chiusura, riapri lentamente.","vincolo":null},{"id":"L2-G2-08","giorno":2,"ordine":8,"esercizio":"Polpacci","serie":3,"ripetizioni":"6+6+6","recupero":"1'","in_comune_level1":true,"equivalente_level1":"Standing calf raise","carico":"7° foro","riferimento":"7° foro 4x12 (18/11)","nota_tecnica":"35 kg. Tre mini-set di fila, escursione completa, niente rimbalzi.","vincolo":null},{"id":"L2-G2-09","giorno":2,"ordine":9,"esercizio":"Addome","serie":3,"ripetizioni":"max","recupero":"—","in_comune_level1":true,"equivalente_level1":"Addome (crunch 45 gradi)","carico":"corpo libero","riferimento":"3x12 + plank (4/11)","nota_tecnica":"Lento, espira in chiusura, lombare stabile, non tirare il collo.","vincolo":null},{"id":"L2-G3-01","giorno":3,"ordine":1,"esercizio":"Trazioni assistite","serie":2,"ripetizioni":"max","recupero":"1'30\"","in_comune_level1":false,"equivalente_level1":null,"carico":null,"riferimento":"nuovo","nota_tecnica":"Scapole depresse prima di tirare, petto verso la sbarra, discesa controllata. Annota i kg di assistenza.","vincolo":"Spalla sx: braccia in allungamento completo sopra la testa."},{"id":"L2-G3-02","giorno":3,"ordine":2,"esercizio":"Lat machine presa neutra","serie":3,"ripetizioni":"10","recupero":"2'","in_comune_level1":true,"equivalente_level1":"Lat machine (lat pulldown)","carico":"45 kg","riferimento":"45 4x10, presa normale (14/11)","nota_tecnica":"Busto un po' indietro, petto aperto, barra alla parte alta dello sterno, gomiti verso i fianchi.","vincolo":null},{"id":"L2-G3-03","giorno":3,"ordine":3,"esercizio":"High row singolo","serie":3,"ripetizioni":"8","recupero":"1'40\"","in_comune_level1":false,"equivalente_level1":null,"carico":null,"riferimento":"nuovo","nota_tecnica":"Torace contro il supporto, maniglia verso il fianco, gomito vicino al busto.","vincolo":null},{"id":"L2-G3-04","giorno":3,"ordine":4,"esercizio":"Pulley presa larga","serie":4,"ripetizioni":"10","recupero":"1'30\"","in_comune_level1":true,"equivalente_level1":"Pulley con triangolo","carico":"45 kg","riferimento":"45 3x10, presa triangolo (14/11)","nota_tecnica":"Schiena dritta, petto fuori, barra all'addome alto, scapole addotte in chiusura.","vincolo":null},{"id":"L2-G3-05","giorno":3,"ordine":5,"esercizio":"Pull down + scrollate manubri","serie":3,"ripetizioni":"10 + 12","recupero":"2'","in_comune_level1":false,"equivalente_level1":null,"carico":null,"riferimento":"nuovo","nota_tecnica":"Pull down a braccia tese fino alle cosce, poi subito scrollate con 1\" di picco.","vincolo":null},{"id":"L2-G3-06","giorno":3,"ordine":6,"esercizio":"Curl bilanciere Z in piedi","serie":3,"ripetizioni":"10","recupero":"1'40\"","in_comune_level1":false,"equivalente_level1":null,"carico":null,"riferimento":"curl manubri 7-8 per manubrio (24/10), non confrontabile","nota_tecnica":"Gomiti fermi, addome contratto, discesa frenata. Annota il peso del bilanciere.","vincolo":null},{"id":"L2-G3-07","giorno":3,"ordine":7,"esercizio":"Curl al cavo singolo","serie":3,"ripetizioni":"8","recupero":"1'","in_comune_level1":false,"equivalente_level1":null,"carico":null,"riferimento":"nuovo","nota_tecnica":"Un po' avanti rispetto al cavo basso, gomito arretrato rispetto al fianco.","vincolo":"Spalla sx: gomito arretrato come nel curl inclinato (tollerato 31/10-14/11)."},{"id":"L2-G3-08","giorno":3,"ordine":8,"esercizio":"Curl inverso al cavo","serie":3,"ripetizioni":"10","recupero":"1'30\"","in_comune_level1":false,"equivalente_level1":null,"carico":null,"riferimento":"nuovo","nota_tecnica":"Presa prona, polsi neutri, gomiti aderenti al busto.","vincolo":null},{"id":"L2-G3-09","giorno":3,"ordine":9,"esercizio":"Addome","serie":3,"ripetizioni":"max","recupero":"—","in_comune_level1":true,"equivalente_level1":"Addome (crunch 45 gradi)","carico":"corpo libero","riferimento":"3x12 + plank (14/11)","nota_tecnica":"Espirazione forzata nel punto di massima chiusura, ritorno lento.","vincolo":null}]}
+</script>
+<script>
+"use strict";
+const EMBED=JSON.parse(document.getElementById("scheda-data").textContent);
+/* presenze dalla ripartenza (Registro carichi + sedute registrate in chat). 23/11 escluso: esecuzione non confermata */
+const START="2026-10-13";
+const HIST=["2026-10-13","2026-10-17","2026-10-19","2026-10-21","2026-10-24","2026-10-26","2026-10-28","2026-10-31","2026-11-02","2026-11-04","2026-11-07","2026-11-09","2026-11-12","2026-11-14","2026-11-16","2026-11-18"];
+let extra=[];
+function presenze(){return [...new Set(HIST.concat(sedute.map(s=>s.data),extra))].filter(d=>d>=START).sort()}
+function isoOf(dt){return dt.getFullYear()+"-"+String(dt.getMonth()+1).padStart(2,"0")+"-"+String(dt.getDate()).padStart(2,"0")}
+function monday(dt){const d=new Date(dt.getFullYear(),dt.getMonth(),dt.getDate());d.setDate(d.getDate()-((d.getDay()+6)%7));return d}
+function counterPanel(){
+  const P=presenze();const now=new Date();const t=today();
+  const mon=isoOf(monday(now));const month=t.slice(0,7);
+  const wk=P.filter(d=>d>=mon).length, mo=P.filter(d=>d.startsWith(month)).length;
+  const cells=[];const m0=monday(now);
+  for(let i=11;i>=0;i--){const a=new Date(m0);a.setDate(a.getDate()-7*i);const b=new Date(a);b.setDate(b.getDate()+7);
+    const A=isoOf(a),B=isoOf(b);cells.push({c:P.filter(d=>d>=A&&d<B).length,from:A})}
+  // settimane di fila con almeno 2 sedute (la settimana in corso conta solo se già a 2)
+  let streak=0;for(let i=cells.length-1;i>=0;i--){if(cells[i].c>=2)streak++;else if(i===cells.length-1)continue;else break}
+  return `<section class="cnt" aria-label="Contatore presenze">
+    <div class="big"><b>${P.length}</b><span>volte in palestra<br>dalla ripartenza del 13/10</span></div>
+    <div class="stats"><div><b>${wk}</b>questa settimana</div><div><b>${mo}</b>questo mese</div><div><b>${streak}</b>settimane di fila da 2+</div></div>
+    <div class="weeks" role="img" aria-label="Sedute per settimana, ultime 12 settimane">${cells.map(x=>`<i data-c="${Math.min(3,x.c)}" title="settimana dal ${fmtDate(x.from)}: ${x.c}"></i>`).join("")}</div>
+    <div class="cap"><span>12 settimane fa</span><span>questa settimana</span></div>
+  </section>`}
+const BOX={
+  1:'<b>Spalla sx:</b> stop al primo fastidio davanti o sulla clavicola. Indolenzimento diffuso ok.',
+  2:'<b>Ginocchio dx:</b> stop immediato se compare il dolore rotuleo interno. Indolenzimento muscolare diffuso ok.',
+  3:'<b>Spalla sx:</b> stop al primo fastidio davanti o sulla clavicola. Nelle tirate scapole giù prima di ogni ripetizione.'
+};
+const LS={get(k,d){try{const v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+
+let scheda=LS.get("scheda",null)||EMBED;
+extra=LS.get("presenze-extra",[]);
+let sedute=LS.get("sedute-locali",[]); // sostituite dal db quando disponibile
+const db=null;
+const drafts={};
+const saveTimers={};
+const view=document.getElementById("view");
+const statusEl=document.getElementById("status");
+
+function esc(s){return String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
+function today(){const d=new Date();return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0")}
+function fmtDate(iso,long){const [y,m,d]=iso.split("-").map(Number);const dt=new Date(y,m-1,d);
+  const g=["dom","lun","mar","mer","gio","ven","sab"][dt.getDay()];return long?`${g} ${d}/${m}/${y}`:`${d}/${m}`}
+function dayTitle(n){const g=(scheda.giorni||[]).find(x=>x.giorno===n);let t=g?g.titolo:"Giorno "+n;
+  t=t.replace(/^Giorno\s*\d+\s*-\s*/i,"").replace(/\s*\(.*?\)\s*/g,"").replace(/\s*\+\s*/g,", ");return t.charAt(0).toUpperCase()+t.slice(1)}
+function exOf(n){return (scheda.esercizi||[]).filter(e=>e.giorno===n).sort((a,b)=>a.ordine-b.ordine)}
+function restSec(r){if(!r)return 0;const m=String(r).match(/(\d+)\s*'/);const s=String(r).match(/(\d+)\s*"/);return (m?+m[1]*60:0)+(s?+s[1]:0)}
+function kgFrom(c){if(!c)return"";const s=String(c);if(/corpo libero/i.test(s))return"";const m=s.match(/^(\d+(?:[.,]\d+)?)\s*kg/i);return m?m[1]:s}
+function ripFrom(r){const m=String(r||"").match(/^\d+(?:\s*\+\s*\d+)*/);return m?m[0].replace(/\s+/g,""):""}
+function unitOf(e){return /foro/i.test(e.carico||"")?"":"kg"}
+
+/* ultima esecuzione registrata nell'app per un esercizio */
+function lastFor(id,excludeKey){
+  const list=sedute.filter(s=>s.ex&&s.ex[id]&&s.key!==excludeKey&&(s.ex[id].sets||[]).some(x=>x.done)).sort((a,b)=>b.data.localeCompare(a.data));
+  if(!list.length)return null;const s=list[0];const e=s.ex[id];return {data:s.data,sets:e.sets.filter(x=>x.done),rpe:e.rpe,nota:e.nota}
+}
+function setsText(sets,unit){
+  const parts=sets.map(x=>(x.kg?x.kg+"×":"")+(x.rip||"?"));
+  // compatta serie uguali consecutive
+  const out=[];for(const p of parts){const l=out[out.length-1];if(l&&l.v===p)l.c++;else out.push({v:p,c:1})}
+  return out.map(o=>o.c>1?`${o.v} (×${o.c})`:o.v).join(", ")
+}
+
+function newDraft(n){
+  const d={giorno:n,data:today(),ex:{},spalla:"",ginocchio:"",note:"",updatedAt:Date.now()};
+  for(const e of exOf(n)){
+    const last=lastFor(e.id);
+    const kg=last&&last.sets.length?last.sets[last.sets.length-1].kg:kgFrom(e.carico);
+    const rip=ripFrom(e.ripetizioni);
+    d.ex[e.id]={sets:Array.from({length:e.serie},()=>({kg:kg||"",rip,done:false})),rpe:"",nota:""};
+  }
+  return d;
+}
+function ensureShape(d,n){
+  for(const e of exOf(n)){
+    if(!d.ex[e.id]){d.ex[e.id]=newDraft(n).ex[e.id];continue}
+    const s=d.ex[e.id].sets;while(s.length<e.serie)s.push({kg:s.length?s[s.length-1].kg:"",rip:ripFrom(e.ripetizioni),done:false});
+  }
+  return d;
+}
+function getDraft(n){
+  if(!drafts[n]){const loc=LS.get("bozza-g"+n,null);drafts[n]=ensureShape(loc&&loc.ex?loc:newDraft(n),n)}
+  return drafts[n];
+}
+function touch(n,rerenderCard){
+  const d=drafts[n];d.updatedAt=Date.now();LS.set("bozza-g"+n,d);
+  clearTimeout(saveTimers[n]);
+  saveTimers[n]=setTimeout(()=>{if(db)db.doc("stato/bozza-g"+n).set(JSON.parse(JSON.stringify(d))).catch(()=>{})},1500);
+}
+
+/* ---------- riepilogo ---------- */
+function summary(d){
+  const n=d.giorno;const L=[];
+  L.push(`Seduta Level 2 · Giorno ${n} (${dayTitle(n)}) · ${fmtDate(d.data,true)}`);
+  exOf(n).forEach((e,i)=>{
+    const x=d.ex[e.id];const done=(x?x.sets:[]).filter(s=>s.done);
+    let line=`${i+1}. ${e.esercizio}: `;
+    if(!done.length)line+="non fatto";
+    else{line+=setsText(done,unitOf(e));if(/foro/i.test(e.carico||"")&&!/foro/i.test(done[0].kg||""))line+=" (fori)";
+      if(done.length<e.serie)line+=` [${done.length}/${e.serie} serie]`;
+      if(x.rpe)line+=` · RPE ${x.rpe}`}
+    if(x&&x.nota)line+=` · ${x.nota}`;
+    L.push(line);
+  });
+  const v=[];const main=n===2?"ginocchio":"spalla";
+  if(d.spalla||main==="spalla")v.push("Spalla sx: "+(d.spalla||"non indicato"));
+  if(d.ginocchio||main==="ginocchio")v.push("Ginocchio dx: "+(d.ginocchio||"non indicato"));
+  L.push(v.join(" · "));
+  if(d.note)L.push(`Note: ${d.note}`);
+  return L.join("\n");
+}
+async function copyText(txt,msgEl,ta){
+  try{await navigator.clipboard.writeText(txt);msgEl.className="msg";msgEl.textContent="Copiato. Incollalo nella chat del progetto."}
+  catch(e){if(ta){ta.focus();ta.select()}msgEl.className="msg err";msgEl.textContent="Copia automatica non riuscita: testo selezionato, copialo a mano."}
+}
+
+/* ---------- vista seduta ---------- */
+function renderDay(n){
+  const d=getDraft(n);const list=exOf(n);
+  view.innerHTML=`
+  <div class="list">
+    <header><h1>Giorno ${n} · ${esc(dayTitle(n))}</h1>
+      <p class="sub">Seduta del <input id="dData" type="date" value="${esc(d.data)}" style="font:inherit;color:inherit;background:transparent;border:none;padding:0"> · scheda ${esc(scheda.scheda||"")}</p></header>
+    <div class="box">${BOX[n]||""}</div>
+    <p class="pill">Seduta n. ${presenze().filter(x=>x!==d.data).length+1} dalla ripartenza</p>
+    <p class="warm">Riscaldamento: ${esc(scheda.riscaldamento||"")}.</p>
+    <div class="list" id="exs"></div>
+    <section class="panel" aria-labelledby="fineT">
+      <h2 id="fineT">Fine seduta</h2>
+      ${stateRow("spalla","Spalla sx",d.spalla)}
+      ${stateRow("ginocchio","Ginocchio dx",d.ginocchio)}
+      <label class="small" for="dNote">Note generali</label>
+      <textarea class="note-in" id="dNote" placeholder="Es. panca occupata, fatto con manubri">${esc(d.note)}</textarea>
+      <div class="btns"><button class="btn" type="button" id="bSum">Invia riepilogo</button><button class="btn ghost" type="button" id="bClose">Chiudi seduta</button></div>
+      <p class="msg" id="sMsg" aria-live="polite"></p>
+      <textarea class="out" id="sOut" readonly hidden aria-label="Testo del riepilogo"></textarea>
+      <button class="btn danger" type="button" id="bReset">Azzera seduta</button>
+    </section>
+  </div>`;
+  const wrap=document.getElementById("exs");
+  list.forEach(e=>wrap.appendChild(exCard(n,e)));
+  document.getElementById("dData").onchange=ev=>{d.data=ev.target.value||today();touch(n)};
+  document.getElementById("dNote").oninput=ev=>{d.note=ev.target.value;touch(n)};
+  view.querySelectorAll("[data-state]").forEach(b=>b.onclick=()=>{const k=b.dataset.state;d[k]=d[k]===b.dataset.val?"":b.dataset.val;touch(n);
+    view.querySelectorAll(`[data-state="${k}"]`).forEach(x=>x.setAttribute("aria-pressed",String(d[k]===x.dataset.val)))});
+  const out=document.getElementById("sOut"),msg=document.getElementById("sMsg");
+  document.getElementById("bSum").onclick=async()=>{const t=summary(d);out.value=t;out.hidden=false;
+    if(navigator.share){try{await navigator.share({text:t});msg.className="msg";msg.textContent="Riepilogo condiviso.";return}catch(e){if(e&&e.name==="AbortError")return}}
+    copyText(t,msg,out)};
+  const bClose=document.getElementById("bClose");
+  bClose.onclick=async()=>{
+    if(!bClose.dataset.armed){bClose.dataset.armed="1";bClose.textContent="Conferma: salva in storico";setTimeout(()=>{if(bClose.isConnected){delete bClose.dataset.armed;bClose.textContent="Chiudi seduta"}},4000);return}
+    const t=summary(d);out.value=t;out.hidden=false;
+    const ok=await saveSession(d,t);
+    if(ok){msg.className="msg";msg.textContent="Seduta salvata nello storico. Riepilogo qui sotto, pronto da copiare.";
+      delete drafts[n];try{localStorage.removeItem("bozza-g"+n)}catch(e){}if(db)db.doc("stato/bozza-g"+n).delete().catch(()=>{});
+      bClose.textContent="Salvata";bClose.disabled=true}
+    else{msg.className="msg err";msg.textContent="Salvataggio non riuscito. La bozza resta sul telefono: riprova o copia il riepilogo."}
+  };
+  const bReset=document.getElementById("bReset");
+  bReset.onclick=()=>{
+    if(!bReset.classList.contains("armed")){bReset.classList.add("armed");bReset.textContent="Tocca di nuovo per azzerare";setTimeout(()=>{if(bReset.isConnected){bReset.classList.remove("armed");bReset.textContent="Azzera seduta"}},4000);return}
+    drafts[n]=newDraft(n);touch(n);renderDay(n);window.scrollTo(0,0)};
+}
+function stateRow(k,label,val){
+  const opts=[["ok",""],["indolenzito","mid"],["fastidio","bad"]];
+  return `<div class="row"><span class="lbl">${label}</span>${opts.map(([v,c])=>`<button type="button" class="chip ${c}" data-state="${k}" data-val="${v}" aria-pressed="${val===v}">${v}</button>`).join("")}</div>`
+}
+function exCard(n,e){
+  const d=getDraft(n);const x=d.ex[e.id];const unit=unitOf(e);
+  const el=document.createElement("section");el.className="ex";
+  const last=lastFor(e.id,d.data+"-g"+n);
+  const shownLoad=last&&last.sets.length?last.sets[last.sets.length-1].kg:(e.carico&&!/corpo libero/i.test(e.carico)?e.carico:null);
+  const ld=shownLoad?`<span class="load">${esc(shownLoad)}${/^\d+([.,]\d+)?$/.test(shownLoad)&&unit?" kg":""}</span>`:(/corpo libero/i.test(e.carico||"")?`<span class="load tbd">corpo libero</span>`:`<span class="load tbd">da definire</span>`);
+  const prev=last?`<p class="prev"><span class="tag">ultima</span><b>${esc(setsText(last.sets,unit))}</b>${last.rpe?` · RPE ${esc(last.rpe)}`:""} (${fmtDate(last.data)})</p>`
+                 :`<p class="prev"><span class="tag">rif.</span>${esc(e.riferimento||"nuovo")}</p>`;
+  el.innerHTML=`<div class="top"><span class="n">${e.ordine}</span><span class="name">${esc(e.esercizio)}</span>${ld}</div>
+    <div class="meta"><span><b>${e.serie} × ${esc(e.ripetizioni)}</b></span><span>recupero <b>${esc(e.recupero)}</b></span></div>
+    ${prev}
+    ${e.vincolo?`<p class="vinc">${esc(e.vincolo)}</p>`:""}
+    ${e.nota_tecnica?`<details class="tech"><summary>Tecnica</summary><p>${esc(e.nota_tecnica)}</p></details>`:""}
+    <div class="sets"></div>
+    <div class="row"><span class="lbl">RPE ultima</span>${["6","7","8","9","10"].map(v=>`<button type="button" class="chip" data-rpe="${v}" aria-pressed="${x.rpe===v}">${v}</button>`).join("")}</div>
+    <input class="note-in" type="text" id="nt-${e.id}" placeholder="Nota (facoltativa)" value="${esc(x.nota)}">`;
+  const sets=el.querySelector(".sets");
+  const refresh=()=>{el.classList.toggle("done",x.sets.every(s=>s.done))};
+  x.sets.forEach((s,i)=>{
+    const r=document.createElement("div");r.className="set";
+    r.innerHTML=`<button type="button" class="chk" aria-pressed="${s.done}" aria-label="${esc(e.esercizio)} serie ${i+1} fatta">S${i+1}</button>
+      <label class="fld"><input id="kg-${e.id}-${i}" type="text" ${unit&&!/foro/i.test(s.kg)?'inputmode="decimal"':''} value="${esc(s.kg)}" aria-label="Carico serie ${i+1}"><span>${unit||"foro"}</span></label>
+      <label class="fld"><input id="rp-${e.id}-${i}" type="text" inputmode="numeric" value="${esc(s.rip)}" aria-label="Ripetizioni serie ${i+1}"><span>rip</span></label>`;
+    const [b]=r.getElementsByTagName("button");const [kg,rp]=r.getElementsByTagName("input");
+    kg.oninput=()=>{s.kg=kg.value.trim();
+      // propaga il nuovo carico alle serie successive non ancora fatte
+      for(let j=i+1;j<x.sets.length;j++){if(!x.sets[j].done){x.sets[j].kg=s.kg;const f=document.getElementById(`kg-${e.id}-${j}`);if(f)f.value=s.kg}}
+      touch(n)};
+    rp.oninput=()=>{s.rip=rp.value.trim();touch(n)};
+    b.onclick=()=>{s.done=!s.done;b.setAttribute("aria-pressed",String(s.done));touch(n);refresh();
+      if(s.done){const last=i===x.sets.length-1;const sec=restSec(e.recupero);
+        if(sec)startTimer(sec,e.esercizio,last?"recupero, poi esercizio successivo":`recupero prima di S${i+2}`)}
+      wake()};
+    sets.appendChild(r);
+  });
+  el.querySelectorAll("[data-rpe]").forEach(b=>b.onclick=()=>{x.rpe=x.rpe===b.dataset.rpe?"":b.dataset.rpe;touch(n);
+    el.querySelectorAll("[data-rpe]").forEach(c=>c.setAttribute("aria-pressed",String(x.rpe===c.dataset.rpe)))});
+  el.querySelector(`#nt-${CSS.escape(e.id)}`).oninput=ev=>{x.nota=ev.target.value;touch(n)};
+  refresh();
+  return el;
+}
+
+/* ---------- salvataggio seduta ---------- */
+async function saveSession(d,testo){
+  const key=d.data+"-g"+d.giorno;
+  const rec=JSON.parse(JSON.stringify({...d,key,scheda:scheda.scheda||"",testo,chiusaIl:new Date().toISOString()}));
+  sedute=sedute.filter(s=>s.key!==key).concat(rec);
+  if(db){try{await db.doc("sedute/"+key).set(rec);return true}catch(e){LS.set("sedute-locali",sedute);return false}}
+  LS.set("sedute-locali",sedute);return true;
+}
+
+/* ---------- storico ---------- */
+function renderStorico(){
+  const list=sedute.slice().sort((a,b)=>b.data.localeCompare(a.data)||b.giorno-a.giorno);
+  view.innerHTML=`<div class="list">
+    <header><h1>Storico</h1></header>
+    ${counterPanel()}
+    <section class="panel"><h2>Presenza dimenticata?</h2><p class="small">Aggiungi un giorno in cui ti sei allenato senza chiudere la seduta nell'app.</p>
+      <div class="addp"><input type="date" id="pDate" value="${today()}" aria-label="Data presenza"><button class="btn ghost" type="button" id="pAdd">Aggiungi</button></div>
+      <p class="msg" id="pMsg" aria-live="polite"></p></section>
+    <h2>Sedute salvate nell'app</h2><p class="sub" style="margin-top:-8px">${list.length?list.length+" sedute":"Nessuna seduta salvata"}${db?"":" · solo su questo telefono"}</p>
+    ${list.length?"":`<p class="small">Chiudi una seduta da G1, G2 o G3: comparirà qui con il riepilogo pronto da copiare.</p>`}
+    <div class="hist" id="hist"></div>
+    <section class="panel"><h2>Scheda</h2>
+      <p class="small">In uso: <b>${esc(scheda.scheda||"?")}</b> · ${esc(scheda.fonte||"")} · ${(scheda.esercizi||[]).length} esercizi.</p>
+      <label class="btn ghost" for="fJson" style="display:flex;align-items:center;justify-content:center">Carica nuova scheda (.json)</label>
+      <input type="file" id="fJson" accept="application/json,.json" hidden>
+      <button class="btn ghost" type="button" id="bEmbed">Torna alla scheda incorporata</button>
+      <p class="msg" id="jMsg" aria-live="polite"></p>
+    </section>
+    <section class="panel"><h2>Backup</h2>
+      <p class="small">I dati stanno solo su questo telefono. Ogni tanto salva un backup (va in Download) e tienilo anche nella chat del progetto.</p>
+      <div class="btns"><button class="btn" type="button" id="bExp">Salva backup</button><label class="btn ghost" for="fBak" style="display:flex;align-items:center;justify-content:center">Ripristina</label></div>
+      <input type="file" id="fBak" accept="application/json,.json" hidden>
+      <p class="msg" id="bMsg" aria-live="polite"></p>
+    </section></div>`;
+  const h=document.getElementById("hist");
+  list.forEach(s=>{
+    const p=document.createElement("section");p.className="panel";
+    p.innerHTML=`<h3>${fmtDate(s.data,true)} · Giorno ${s.giorno}</h3><pre></pre>
+      <div class="btns"><button class="btn ghost" type="button" data-a="copy">Copia riepilogo</button><button class="btn danger" type="button" data-a="del">Elimina</button></div><p class="msg" aria-live="polite"></p>`;
+    const txt=s.testo||summary(s);p.querySelector("pre").textContent=txt;
+    const msg=p.querySelector(".msg");
+    p.querySelector('[data-a="copy"]').onclick=()=>copyText(txt,msg,null);
+    const del=p.querySelector('[data-a="del"]');
+    del.onclick=async()=>{if(!del.classList.contains("armed")){del.classList.add("armed");del.textContent="Conferma";setTimeout(()=>{if(del.isConnected){del.classList.remove("armed");del.textContent="Elimina"}},4000);return}
+      sedute=sedute.filter(x=>x.key!==s.key);LS.set("sedute-locali",db?[]:sedute);
+      if(db){try{await db.doc("sedute/"+s.key).delete()}catch(e){}}renderStorico()};
+    h.appendChild(p);
+  });
+  document.getElementById("pAdd").onclick=async()=>{const v=document.getElementById("pDate").value;const m=document.getElementById("pMsg");
+    if(!v||v<START||v>today()){m.className="msg err";m.textContent="Scegli una data tra il 13/10/2026 e oggi.";return}
+    if(presenze().includes(v)){m.className="msg";m.textContent="Quel giorno è già contato.";return}
+    extra=extra.concat(v);LS.set("presenze-extra",extra);
+    if(db){try{await db.doc("stato/presenze").set({extra})}catch(e){}}
+    renderStorico();const m2=document.getElementById("pMsg");m2.className="msg";m2.textContent="Aggiunto "+fmtDate(v,true)+"."};
+  const bMsg=document.getElementById("bMsg");
+  document.getElementById("bExp").onclick=()=>{
+    const blob=new Blob([JSON.stringify(backupObj(),null,1)],{type:"application/json"});
+    const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download="diario-allenamento-backup-"+today()+".json";
+    document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1000);
+    LS.set("ultimo-backup",today());statusText();bMsg.className="msg";bMsg.textContent="Backup salvato in Download."};
+  document.getElementById("fBak").onchange=async ev=>{const f=ev.target.files[0];if(!f)return;
+    try{const j=JSON.parse(await f.text());if(j.app!=="diario-allenamento"||!Array.isArray(j.sedute))throw 0;
+      const map=new Map(sedute.map(x=>[x.key,x]));j.sedute.forEach(x=>{if(x&&x.key)map.set(x.key,x)});sedute=[...map.values()];LS.set("sedute-locali",sedute);
+      extra=[...new Set(extra.concat(j.extra||[]))];LS.set("presenze-extra",extra);
+      if(j.scheda&&Array.isArray(j.scheda.esercizi)){scheda=j.scheda;LS.set("scheda",scheda)}
+      renderStorico();const m=document.getElementById("bMsg");m.className="msg";m.textContent="Backup ripristinato: "+j.sedute.length+" sedute."}
+    catch(e){bMsg.className="msg err";bMsg.textContent="File non valido: scegli un backup salvato da questa app."}};
+  const jMsg=document.getElementById("jMsg");
+  document.getElementById("fJson").onchange=async ev=>{
+    const f=ev.target.files[0];if(!f)return;
+    try{const j=JSON.parse(await f.text());
+      if(!Array.isArray(j.esercizi)||!j.esercizi.every(e=>e.id&&e.giorno&&e.esercizio&&e.serie))throw new Error("formato");
+      scheda=j;LS.set("scheda",j);if(db)await db.doc("stato/scheda").set({json:JSON.stringify(j)});
+      jMsg.className="msg";jMsg.textContent=`Scheda caricata: ${j.esercizi.length} esercizi. Le bozze aperte si adeguano.`;
+      for(const k in drafts)delete drafts[k];renderStorico()}
+    catch(e){jMsg.className="msg err";jMsg.textContent="File non valido: serve un JSON con l'elenco \"esercizi\" (id, giorno, esercizio, serie)."}
+  };
+  document.getElementById("bEmbed").onclick=async()=>{scheda=EMBED;try{localStorage.removeItem("scheda")}catch(e){}
+jMsg.className="msg";jMsg.textContent="Scheda incorporata ripristinata.";renderStorico()};
+}
+
+/* ---------- timer recupero ---------- */
+const T={end:0,total:0,id:null,beeped:false};
+const tEl=document.getElementById("timer");
+function startTimer(sec,name,sub){T.total=sec;T.end=Date.now()+sec*1000;T.beeped=false;
+  document.getElementById("tName").textContent=name;document.getElementById("tSub").textContent=sub;
+  tEl.hidden=false;tEl.classList.remove("end");clearInterval(T.id);tick();T.id=setInterval(tick,250)}
+function tick(){const left=Math.max(0,Math.round((T.end-Date.now())/1000));
+  document.getElementById("tT").textContent=Math.floor(left/60)+":"+String(left%60).padStart(2,"0");
+  document.getElementById("tBar").style.width=(T.total?100*(1-left/T.total):100)+"%";
+  if(left===0&&!T.beeped){T.beeped=true;tEl.classList.add("end");document.getElementById("tSub").textContent="recupero finito: vai";beep();
+    try{navigator.vibrate&&navigator.vibrate([200,100,200])}catch(e){}}}
+document.getElementById("tStop").onclick=()=>{clearInterval(T.id);tEl.hidden=true};
+document.getElementById("tPlus").onclick=()=>{T.end=Math.max(T.end,Date.now())+30000;T.total+=30;T.beeped=false;tEl.classList.remove("end");tick();clearInterval(T.id);T.id=setInterval(tick,250)};
+let actx=null;
+function beep(){try{actx=actx||new (window.AudioContext||window.webkitAudioContext)();
+  [0,0.25,0.5].forEach(t=>{const o=actx.createOscillator(),g=actx.createGain();o.frequency.value=880;o.connect(g);g.connect(actx.destination);
+    g.gain.setValueAtTime(0.0001,actx.currentTime+t);g.gain.exponentialRampToValueAtTime(0.3,actx.currentTime+t+0.02);g.gain.exponentialRampToValueAtTime(0.0001,actx.currentTime+t+0.18);
+    o.start(actx.currentTime+t);o.stop(actx.currentTime+t+0.2)})}catch(e){}}
+let lock=null;
+async function wake(){try{if(!actx)actx=new (window.AudioContext||window.webkitAudioContext)();actx.resume&&actx.resume()}catch(e){}
+  try{if(!lock&&navigator.wakeLock){lock=await navigator.wakeLock.request("screen");lock.addEventListener("release",()=>{lock=null})}}catch(e){}}
+document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible"&&!tEl.hidden)wake()});
+
+/* ---------- routing ---------- */
+function route(){
+  const v=(location.hash||"").slice(1);
+  const cur=["g1","g2","g3","storico"].includes(v)?v:(LS.get("ultima-vista","g1"));
+  LS.set("ultima-vista",cur);
+  document.querySelectorAll("#nav a").forEach(a=>a.setAttribute("aria-current",a.dataset.v===cur?"page":"false"));
+  if(cur==="storico")renderStorico();else renderDay(+cur.slice(1));
+}
+window.addEventListener("hashchange",()=>{route();window.scrollTo(0,0)});
+route();
+
+/* ---------- offline e backup ---------- */
+function statusText(){const b=LS.get("ultimo-backup",null);
+  statusEl.textContent="Dati salvati su questo telefono · "+(b?"ultimo backup "+fmtDate(b,true):"nessun backup ancora: fallo dallo Storico")}
+statusText();
+try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}
+if("serviceWorker" in navigator){window.addEventListener("load",()=>navigator.serviceWorker.register("sw.js").catch(()=>{}))}
+function backupObj(){return {app:"diario-allenamento",versione:1,esportato:new Date().toISOString(),sedute,extra,scheda:scheda===EMBED?null:scheda,
+  bozze:[1,2,3].map(n=>LS.get("bozza-g"+n,null)).filter(Boolean)}}
+</script>
+
+</body></html>
