@@ -290,9 +290,16 @@ function summary(d){
   return L.join("\n");
 }
 async function copyText(txt,msgEl,ta){
-  try{await navigator.clipboard.writeText(txt);msgEl.className="msg";msgEl.textContent="Copiato. Incollalo nella chat del progetto."}
-  catch(e){if(ta){ta.focus();ta.select()}msgEl.className="msg err";msgEl.textContent="Copia automatica non riuscita: testo selezionato, copialo a mano."}
+  try{await navigator.clipboard.writeText(txt);msgEl.className="msg";msgEl.textContent="Copiato. Incollalo nella chat del progetto.";return true}
+  catch(e){if(ta){ta.focus();ta.select()}msgEl.className="msg err";msgEl.textContent="Copia automatica non riuscita: testo selezionato, copialo a mano.";return false}
 }
+/* condivide (menu Android) o copia; true se il testo è partito o è negli appunti */
+async function sendText(t,msg,ta){
+  if(navigator.share){try{await navigator.share({text:t});msg.className="msg";msg.textContent="Riepilogo condiviso.";return true}catch(e){if(e&&e.name==="AbortError")return false}}
+  return copyText(t,msg,ta)}
+async function markSent(keys){
+  sedute.forEach(s=>{if(keys.includes(s.key))s.inviata=true});
+  if(db){for(const k of keys){try{await db.doc("sedute/"+k).update({inviata:true})}catch(e){}}}else LS.set("sedute-locali",sedute)}
 
 /* ---------- vista seduta ---------- */
 function renderDay(n){
@@ -328,8 +335,7 @@ function renderDay(n){
     view.querySelectorAll(`[data-state="${k}"]`).forEach(x=>x.setAttribute("aria-pressed",String(d[k]===x.dataset.val)))});
   const out=document.getElementById("sOut"),msg=document.getElementById("sMsg");
   document.getElementById("bSum").onclick=async()=>{const t=summary(d);out.value=t;out.hidden=false;
-    if(navigator.share){try{await navigator.share({text:t});msg.className="msg";msg.textContent="Riepilogo condiviso.";return}catch(e){if(e&&e.name==="AbortError")return}}
-    copyText(t,msg,out)};
+    if(await sendText(t,msg,out)){d.inviata=true;touch(n);const k=d.data+"-g"+n;if(sedute.some(x=>x.key===k))markSent([k])}};
   const bClose=document.getElementById("bClose");
   bClose.onclick=async()=>{
     if(!bClose.dataset.armed){bClose.dataset.armed="1";bClose.textContent="Conferma: salva in storico";setTimeout(()=>{if(bClose.isConnected){delete bClose.dataset.armed;bClose.textContent="Chiudi seduta"}},4000);return}
@@ -409,6 +415,10 @@ function renderStorico(){
     <section class="panel"><h2>Presenza dimenticata?</h2><p class="small">Aggiungi un giorno in cui ti sei allenato di sicuro, anche prima di ottobre, se non l'hai chiuso nell'app.</p>
       <div class="addp"><input type="date" id="pDate" value="${today()}" aria-label="Data presenza"><button class="btn ghost" type="button" id="pAdd">Aggiungi</button></div>
       <p class="msg" id="pMsg" aria-live="polite"></p></section>
+    ${(()=>{const pend=list.filter(x=>!x.inviata);return pend.length?`<section class="panel"><h2>Da inviare: ${pend.length} ${pend.length===1?"seduta":"sedute"}</h2>
+      <p class="small">Sedute chiuse ma non ancora inviate. Un tocco le manda tutte insieme, dalla più vecchia.</p>
+      <button class="btn" type="button" id="bPend">Invia tutte (${pend.length})</button><p class="msg" id="pendMsg" aria-live="polite"></p>
+      <textarea class="out" id="pendOut" readonly hidden aria-label="Testo delle sedute da inviare"></textarea></section>`:`<p class="small">Tutte le sedute chiuse sono state inviate.</p>`})()}
     <h2>Sedute salvate nell'app</h2><p class="sub" style="margin-top:-8px">${list.length?list.length+" sedute":"Nessuna seduta salvata"}${db?"":" · solo su questo telefono"}</p>
     ${list.length?"":`<p class="small">Chiudi una seduta da G1, G2 o G3: comparirà qui con il riepilogo pronto da copiare.</p>`}
     <div class="hist" id="hist"></div>
@@ -425,14 +435,19 @@ function renderStorico(){
       <input type="file" id="fBak" accept="application/json,.json" hidden>
       <p class="msg" id="bMsg" aria-live="polite"></p>
     </section></div>`;
+  const bPend=document.getElementById("bPend");
+  if(bPend)bPend.onclick=async()=>{const pend=list.filter(x=>!x.inviata).sort((a,b)=>a.data.localeCompare(b.data));
+    const t=`Sedute da registrare: ${pend.length}\n\n`+pend.map(x=>x.testo||summary(x)).join("\n\n———\n\n");
+    const out=document.getElementById("pendOut"),m=document.getElementById("pendMsg");out.value=t;out.hidden=false;
+    if(await sendText(t,m,out)){await markSent(pend.map(x=>x.key));bPend.disabled=true;bPend.textContent="Inviate"}};
   const h=document.getElementById("hist");
   list.forEach(s=>{
     const p=document.createElement("section");p.className="panel";
-    p.innerHTML=`<h3>${fmtDate(s.data,true)} · Giorno ${dn(s.giorno)}${isShort(s.giorno)?" breve":""}</h3><pre></pre>
-      <div class="btns"><button class="btn ghost" type="button" data-a="copy">Copia riepilogo</button><button class="btn danger" type="button" data-a="del">Elimina</button></div><p class="msg" aria-live="polite"></p>`;
+    p.innerHTML=`<h3>${fmtDate(s.data,true)} · Giorno ${dn(s.giorno)}${isShort(s.giorno)?" breve":""}${s.inviata?"":' <span class="tag">da inviare</span>'}</h3><pre></pre>
+      <div class="btns"><button class="btn ghost" type="button" data-a="copy">Invia di nuovo</button><button class="btn danger" type="button" data-a="del">Elimina</button></div><p class="msg" aria-live="polite"></p>`;
     const txt=s.testo||summary(s);p.querySelector("pre").textContent=txt;
     const msg=p.querySelector(".msg");
-    p.querySelector('[data-a="copy"]').onclick=()=>copyText(txt,msg,null);
+    p.querySelector('[data-a="copy"]').onclick=async()=>{if(await sendText(txt,msg,null)&&!s.inviata){await markSent([s.key]);const y=window.scrollY;renderStorico();window.scrollTo(0,y)}};
     const del=p.querySelector('[data-a="del"]');
     del.onclick=async()=>{if(!del.classList.contains("armed")){del.classList.add("armed");del.textContent="Conferma";setTimeout(()=>{if(del.isConnected){del.classList.remove("armed");del.textContent="Elimina"}},4000);return}
       sedute=sedute.filter(x=>x.key!==s.key);LS.set("sedute-locali",db?[]:sedute);
