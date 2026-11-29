@@ -119,7 +119,7 @@ textarea.note-in{min-height:64px;resize:vertical}
 .ex.collapsed .load{font-size:20px}
 .sbar{grid-column:1/-1;display:flex;align-items:center;gap:12px;background:var(--card);border:1.5px solid var(--accent);border-radius:10px;padding:6px 6px 6px 12px;font-variant-numeric:tabular-nums}
 .sbar #sbT{font-family:var(--display);font-size:22px;font-weight:700;color:var(--accent);min-width:64px}
-.sbar #sbS{flex:1;font-size:13px;color:var(--muted)}
+.sbar #sbS{flex:1;font-size:15px;font-weight:600;color:var(--fg)}
 .sbar button{font:600 14px var(--body);height:36px;padding:0 14px;border-radius:8px;border:none;background:var(--accent);color:var(--on-accent);cursor:pointer}
 .sumpre{white-space:pre-wrap;font:12.5px/1.45 ui-monospace,SFMono-Regular,Menlo,monospace;margin:0;background:var(--bg);border-radius:8px;padding:8px 10px}
 nav a .oggi{display:inline-block;width:7px;height:7px;border-radius:50%;background:currentColor;margin-left:4px;vertical-align:2px}
@@ -134,7 +134,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,
   <a href="#g2" data-v="g2">G2<span class="d">Gambe</span></a>
   <a href="#g3" data-v="g3">G3<span class="d">Dorso</span></a>
   <a href="#storico" data-v="storico">Storico<span class="d">sedute</span></a>
-  <div class="sbar" id="sbar" hidden><span id="sbT">da iniziare</span><span id="sbS"></span><button type="button" id="sbEnd">Termina</button></div>
+  <div class="sbar" id="sbar" hidden><span id="sbS"></span><button type="button" id="sbEnd">Termina</button></div>
 </nav>
 
 <div class="wrap">
@@ -298,7 +298,6 @@ function summary(d){
   if(d.spalla||main==="spalla")v.push("Spalla sx: "+(d.spalla||"non indicato"));
   if(d.ginocchio||main==="ginocchio")v.push("Ginocchio dx: "+(d.ginocchio||"non indicato"));
   L.push(v.join(" · "));
-  if(d.durata)L.push(`Durata: ${d.durata} min`);
   if(d.note)L.push(`Note: ${d.note}`);
   return L.join("\n");
 }
@@ -328,7 +327,6 @@ function updateBar(){
   if(curKey==null){bar.hidden=true;return}
   const d=drafts[curKey];if(!d){bar.hidden=true;return}
   bar.hidden=false;const [a,t]=setCount(d);
-  document.getElementById("sbT").textContent=d.inizio?fmtDur(Date.now()-d.inizio):"da iniziare";
   document.getElementById("sbS").textContent=`${a}/${t} serie`}
 setInterval(updateBar,15000);
 function renderDay(n){
@@ -367,7 +365,6 @@ function renderDay(n){
   const bClose=document.getElementById("bClose");
   bClose.onclick=async()=>{
     if(!bClose.dataset.armed){bClose.dataset.armed="1";bClose.textContent="Conferma: termina e salva";setTimeout(()=>{if(bClose.isConnected){delete bClose.dataset.armed;bClose.textContent="Termina allenamento"}},4000);return}
-    if(d.inizio)d.durata=Math.max(1,Math.round((Date.now()-d.inizio)/60000));
     const t=summary(d);
     const ok=await saveSession(d,t);
     if(ok){delete drafts[n];try{localStorage.removeItem("bozza-g"+n)}catch(e){}if(db)db.doc("stato/bozza-g"+n).delete().catch(()=>{});
@@ -387,7 +384,7 @@ function renderDone(d,t){
     <header><h1>Allenamento salvato</h1><p class="sub">Giorno ${dn(d.giorno)}${isShort(d.giorno)?" versione breve":""} · ${fmtDate(d.data,true)}</p></header>
     <section class="cnt" aria-label="Riepilogo seduta">
       <div class="big"><b>${yearCount(Y)}</b><span>volte in palestra<br>nel ${Y}</span></div>
-      <div class="stats"><div><b>${d.durata||"—"}</b>minuti</div><div><b>${a}</b>serie fatte</div><div><b>G${nextDay()}</b>prossimo giorno</div></div>
+      <div class="stats"><div><b>${a}</b>serie fatte</div><div><b>${Object.values(d.ex||{}).filter(x=>(x.sets||[]).length&&x.sets.every(z=>z.done)).length}</b>esercizi completi</div><div><b>G${nextDay()}</b>prossimo giorno</div></div>
     </section>
     <section class="panel"><h2>Riepilogo</h2><pre class="sumpre"></pre>
       <div class="btns"><button class="btn" type="button" id="fSend">Invia</button><button class="btn ghost" type="button" id="fDone">Fatto</button></div>
