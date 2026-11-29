@@ -227,12 +227,17 @@ function dn(k){return parseInt(k,10)}
 function isShort(k){return String(k).endsWith("b")}
 function exOf(k){const n=dn(k);const allEx=scheda.esercizi||[];
   const all=allEx.filter(e=>e.giorno===n).sort((a,b)=>a.ordine-b.ordine);
-  if(!isShort(k))return all;
   const addRef=all.find(e=>/addome/i.test(e.esercizio))||allEx.find(e=>/addome/i.test(e.esercizio));
-  return (SHORT[n]||[]).map(([id,s],i)=>{
-    if(id==="CARDIO")return {id:"BR-CARDIO",giorno:n,ordine:i+1,esercizio:"Cardio",serie:1,ripetizioni:"10'",recupero:"—",carico:null,
+  const cardio=o=>({id:"BR-CARDIO",giorno:n,ordine:o,esercizio:"Cardio",serie:1,ripetizioni:"10'",recupero:"—",carico:null,
       riferimento:"cyclette, tapis roulant o ellittica",nota_tecnica:"Ritmo moderato-sostenuto: respiri forte ma riesci a dire frasi brevi.",
-      vincolo:n===2?"Ginocchio dx: dopo le gambe meglio cyclette o ellittica.":null,tipo:"cardio"};
+      vincolo:n===2?"Ginocchio dx: dopo le gambe meglio cyclette o ellittica.":null,tipo:"cardio"});
+  if(!isShort(k)){
+    // completa: scheda as-is + addome (se il giorno non lo ha) e 10' di cardio in fondo, su richiesta di Roberto
+    const out=all.slice();
+    if(addRef&&!out.some(e=>/addome/i.test(e.esercizio)))out.push(Object.assign({},addRef,{ordine:out.length+1,serie:3}));
+    out.push(cardio(out.length+1));return out}
+  return (SHORT[n]||[]).map(([id,s],i)=>{
+    if(id==="CARDIO")return cardio(i+1);
     const e=id==="ADD"?addRef:allEx.find(x=>x.id===id);if(!e)return null;
     return Object.assign({},e,{ordine:i+1,serie:s});
   }).filter(Boolean)}
