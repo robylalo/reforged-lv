@@ -315,9 +315,11 @@ async function markSent(keys){
   if(db){for(const k of keys){try{await db.doc("sedute/"+k).update({inviata:true})}catch(e){}}}else LS.set("sedute-locali",sedute)}
 
 /* ---------- vista seduta ---------- */
+/* ogni settimana (lun-dom) riparte da G1: propone il primo giorno non ancora fatto questa settimana */
 function nextDay(){
-  const l=sedute.slice().sort((a,b)=>(b.data+(b.chiusaIl||"")).localeCompare(a.data+(a.chiusaIl||"")));
-  return l.length?(dn(l[0].giorno)%3)+1:1}
+  const mon=isoOf(monday(new Date()));
+  const done=new Set(sedute.filter(s=>s.data>=mon).map(s=>dn(s.giorno)));
+  return [1,2,3].find(g=>!done.has(g))||1}
 function setCount(d){let a=0,t=0;Object.values(d.ex||{}).forEach(x=>(x.sets||[]).forEach(s=>{t++;if(s.done)a++}));return [a,t]}
 let curKey=null;
 function fmtDur(ms){const m=Math.floor(ms/60000);return Math.floor(m/60)?Math.floor(m/60)+"h "+String(m%60).padStart(2,"0"):m+"'"}
@@ -336,8 +338,8 @@ function renderDay(n){
   <div class="list">
     <header><h1>Giorno ${dn(n)} · ${esc(dayTitle(dn(n)))}</h1>
       <p class="sub">Seduta del <input id="dData" type="date" value="${esc(d.data)}" style="font:inherit;color:inherit;background:transparent;border:none;padding:0"> · scheda ${esc(scheda.scheda||"")}</p></header>
-    ${today_?`<p class="pill">Oggi tocca a questo giorno · seduta n. ${yearCount(d.data.slice(0,4))-(presenze().includes(d.data)?1:0)+1} del ${d.data.slice(0,4)}</p>`
-            :`<p class="small">Secondo la rotazione oggi tocca <a href="#g${nextDay()}">Giorno ${nextDay()}</a>.</p>`}
+    ${today_?`<p class="pill">Tocca a questo giorno · seduta n. ${yearCount(d.data.slice(0,4))-(presenze().includes(d.data)?1:0)+1} del ${d.data.slice(0,4)}</p>`
+            :`<p class="small">Questa settimana tocca a <a href="#g${nextDay()}">Giorno ${nextDay()}</a>.</p>`}
     <div class="seg" role="group" aria-label="Versione della seduta"><button type="button" data-mode="" aria-pressed="${!isShort(n)}">Completa · ≈ ${estTot(dn(n))}'</button><button type="button" data-mode="b" aria-pressed="${isShort(n)}">Versione breve · ≈ ${estTot(dn(n)+"b")}'</button></div>
     ${isShort(n)?`<p class="small">Versione breve: esercizi principali della scheda, meno serie, poi addome e 10' di cardio. RPE 7 nelle prime serie, <b>ultima serie a RPE 8</b> (1-2 ripetizioni di riserva). Resta a RPE 7 sulla panca senza spotter e se spalla o ginocchio danno fastidio. Stima con i recuperi della scheda e 3' per cambio esercizio: rispetta il timer.</p>`:""}
     <div class="box">${BOX[dn(n)]||""}</div>
