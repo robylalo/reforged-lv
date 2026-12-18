@@ -28,7 +28,7 @@
 body{background:var(--bg);color:var(--fg);font-family:var(--body);font-size:15px;line-height:1.45}
 body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:10;background:var(--bg)}
 .wrap{max-width:640px;margin:0 auto;padding-block:12px 120px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));display:grid;gap:14px}
-nav{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background:var(--bg);padding-block:8px;display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+nav{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background:var(--bg);padding-block:8px;display:grid;grid-template-columns:repeat(5,1fr);gap:6px}
 nav a{font:600 15px var(--body);text-align:center;text-decoration:none;color:var(--fg);border:1.5px solid var(--line);border-radius:10px;padding:9px 4px;background:var(--card)}
 nav a[aria-current="page"]{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
 nav a .d{display:block;font-weight:500;font-size:11px;opacity:.8}
@@ -133,6 +133,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,
   <a href="#g1" data-v="g1">G1<span class="d">Push</span></a>
   <a href="#g2" data-v="g2">G2<span class="d">Gambe</span></a>
   <a href="#g3" data-v="g3">G3<span class="d">Dorso</span></a>
+  <a href="#g4" data-v="g4">TB<span class="d">Total body</span></a>
   <a href="#storico" data-v="storico">Storico<span class="d">sedute</span></a>
   <div class="sbar" id="sbar" hidden><span id="sbS"></span><button type="button" id="sbEnd">Termina</button></div>
 </nav>
@@ -195,7 +196,8 @@ function counterPanel(){
 const BOX={
   1:'<b>Spalla sx:</b> stop al primo fastidio davanti o sulla clavicola. Indolenzimento diffuso ok.',
   2:'<b>Ginocchio dx:</b> stop immediato se compare il dolore rotuleo interno. Indolenzimento muscolare diffuso ok.',
-  3:'<b>Spalla sx:</b> stop al primo fastidio davanti o sulla clavicola. Nelle tirate scapole giù prima di ogni ripetizione.'
+  3:'<b>Spalla sx:</b> stop al primo fastidio davanti o sulla clavicola. Nelle tirate scapole giù prima di ogni ripetizione.',
+  4:'<b>Spalla sx:</b> stop al primo fastidio davanti o sulla clavicola. <b>Ginocchio dx:</b> stop immediato se compare il dolore rotuleo interno. Indolenzimento diffuso ok.'
 };
 const LS={get(k,d){try{const v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
 
@@ -222,15 +224,30 @@ const SHORT={
   1:[["L2-G1-01",3],["L2-G1-02",3],["L2-G1-04",2],["L2-G1-05",2],["L2-G1-08",3],["ADD",3],["CARDIO",1]],
   2:[["L2-G2-01",3],["L2-G2-03",3],["L2-G2-04",3],["L2-G2-05",2],["ADD",3],["CARDIO",1]],
   3:[["L2-G3-02",3],["L2-G3-03",2],["L2-G3-04",3],["L2-G3-06",3],["ADD",3],["CARDIO",1]]};
+/* Total body (giorno 4, fuori rotazione): per le settimane con una sola seduta. Solo esercizi della scheda (stessi id, quindi stessi carichi storici),
+   tutti i distretti coperti, volume da mantenimento: 2 serie ai multiarticolari e ai gruppi senza lavoro indiretto, 1 serie dove c'è già lavoro indiretto
+   (tricipiti dalla panca, bicipiti da lat e pulley, polpacci 6+6+6 a cedimento). Alterna sopra/sotto, leg curl prima della pressa (ginocchio caldo), cardio in fondo.
+   Esclusi su indicazione: stacchi rumeni, overhead, belt squat al parallelo, trazioni. Stima ≈ 89' con lo stesso calcolo. */
+const TB=[["L2-G2-05",2,{vincolo:"Ginocchio dx: serve anche a scaldare il ginocchio prima della pressa."}],
+  ["L2-G1-01",2,{carico:"25 kg",riferimento:"kg di sole piastre, bilanciere 25 escluso"}],
+  ["L2-G2-03",2,{vincolo:"Ginocchio dx: arriva a ginocchio caldo (dopo il leg curl). Il fermo tiene la flessione caricata. Piedi medio-alti."}],
+  ["L2-G3-02",2],["L2-G2-06",2],["L2-G3-04",2],["L2-G2-07",1],["L2-G1-05",2],["L2-G2-08",1],["L2-G1-08",1],["L2-G3-06",1],["ADD",2],["CARDIO",15]];
+const TBN=4;
+function dayLabel(k){const n=dn(k);return n===TBN?"Total body":`Giorno ${n} · ${dayTitle(n)}`}
 const UNI=new Set(["L2-G1-05","L2-G2-05","L2-G3-03","L2-G3-07"]);
 function dn(k){return parseInt(k,10)}
 function isShort(k){return String(k).endsWith("b")}
 function exOf(k){const n=dn(k);const allEx=scheda.esercizi||[];
   const all=allEx.filter(e=>e.giorno===n).sort((a,b)=>a.ordine-b.ordine);
   const addRef=all.find(e=>/addome/i.test(e.esercizio))||allEx.find(e=>/addome/i.test(e.esercizio));
-  const cardio=o=>({id:"BR-CARDIO",giorno:n,ordine:o,esercizio:"Cardio",serie:1,ripetizioni:"10'",recupero:"—",carico:null,
+  const cardio=(o,min=10)=>({id:"BR-CARDIO",giorno:n,ordine:o,esercizio:"Cardio",serie:1,ripetizioni:min+"'",min,recupero:"—",carico:null,
       riferimento:"cyclette, tapis roulant o ellittica",nota_tecnica:"Ritmo moderato-sostenuto: respiri forte ma riesci a dire frasi brevi.",
-      vincolo:n===2?"Ginocchio dx: dopo le gambe meglio cyclette o ellittica.":null,tipo:"cardio"});
+      vincolo:n===2||n===TBN?"Ginocchio dx: dopo le gambe meglio cyclette o ellittica.":null,tipo:"cardio"});
+  if(n===TBN)return TB.map(([id,s,o],i)=>{
+    if(id==="CARDIO")return cardio(i+1,s);
+    const e=id==="ADD"?addRef:allEx.find(x=>x.id===id);if(!e)return null;
+    return Object.assign({},e,o||{},{ordine:i+1,serie:s,giorno:n});
+  }).filter(Boolean);
   if(!isShort(k)){
     // completa: scheda as-is + addome (se il giorno non lo ha) e 10' di cardio in fondo, su richiesta di Roberto
     const out=all.slice();
@@ -241,7 +258,7 @@ function exOf(k){const n=dn(k);const allEx=scheda.esercizi||[];
     const e=id==="ADD"?addRef:allEx.find(x=>x.id===id);if(!e)return null;
     return Object.assign({},e,{ordine:i+1,serie:s});
   }).filter(Boolean)}
-function estSec(e){if(e.tipo==="cardio")return 600;const ex=UNI.has(e.id)?80:45;return e.serie*ex+(e.serie-1)*(restSec(e.recupero)||45)+180}
+function estSec(e){if(e.tipo==="cardio")return (e.min||10)*60;const ex=UNI.has(e.id)?80:45;return e.serie*ex+(e.serie-1)*(restSec(e.recupero)||45)+180}
 function estTot(k){return Math.round((480+exOf(k).reduce((a,e)=>a+estSec(e),0))/60)}
 function unitOf(e){return /foro/i.test(e.carico||"")?"":"kg"}
 
@@ -263,7 +280,7 @@ function newDraft(n){
     const last=lastFor(e.id);
     const kg=last&&last.sets.length?last.sets[last.sets.length-1].kg:kgFrom(e.carico);
     const rip=ripFrom(e.ripetizioni);
-    d.ex[e.id]=e.tipo==="cardio"?{sets:[{kg:"10",rip:"",done:false}],rpe:"",nota:""}:{sets:Array.from({length:e.serie},()=>({kg:kg||"",rip,done:false})),rpe:"",nota:""};
+    d.ex[e.id]=e.tipo==="cardio"?{sets:[{kg:String(e.min||10),rip:"",done:false}],rpe:"",nota:""}:{sets:Array.from({length:e.serie},()=>({kg:kg||"",rip,done:false})),rpe:"",nota:""};
   }
   return d;
 }
@@ -287,7 +304,7 @@ function touch(n,rerenderCard){
 /* ---------- riepilogo ---------- */
 function summary(d){
   const n=d.giorno;const L=[];
-  L.push(`Seduta Level 2 · Giorno ${dn(n)}${isShort(n)?" versione breve":""} (${dayTitle(dn(n))}) · ${fmtDate(d.data,true)}`);
+  L.push(dn(n)===TBN?`Seduta Level 2 · Total body · ${fmtDate(d.data,true)}`:`Seduta Level 2 · Giorno ${dn(n)}${isShort(n)?" versione breve":""} (${dayTitle(dn(n))}) · ${fmtDate(d.data,true)}`);
   exOf(n).forEach((e,i)=>{
     const x=d.ex[e.id];const done=(x?x.sets:[]).filter(s=>s.done);
     let line=`${i+1}. ${e.esercizio}: `;
@@ -300,8 +317,8 @@ function summary(d){
     L.push(line);
   });
   const v=[];const main=dn(n)===2?"ginocchio":"spalla";
-  if(d.spalla||main==="spalla")v.push("Spalla sx: "+(d.spalla||"non indicato"));
-  if(d.ginocchio||main==="ginocchio")v.push("Ginocchio dx: "+(d.ginocchio||"non indicato"));
+  if(d.spalla||main==="spalla"||dn(n)===TBN)v.push("Spalla sx: "+(d.spalla||"non indicato"));
+  if(d.ginocchio||main==="ginocchio"||dn(n)===TBN)v.push("Ginocchio dx: "+(d.ginocchio||"non indicato"));
   L.push(v.join(" · "));
   if(d.note)L.push(`Note: ${d.note}`);
   return L.join("\n");
@@ -336,14 +353,16 @@ function updateBar(){
 setInterval(updateBar,15000);
 function renderDay(n){
   curKey=n;
-  const d=getDraft(n);const list=exOf(n);const today_=nextDay()===dn(n);
+  const d=getDraft(n);const list=exOf(n);const today_=nextDay()===dn(n);const tb=dn(n)===TBN;
   view.innerHTML=`
   <div class="list">
-    <header><h1>Giorno ${dn(n)} · ${esc(dayTitle(dn(n)))}</h1>
+    <header><h1>${esc(dayLabel(n))}</h1>
       <p class="sub">Seduta del <input id="dData" type="date" value="${esc(d.data)}" style="font:inherit;color:inherit;background:transparent;border:none;padding:0"> · scheda ${esc(scheda.scheda||"")}</p></header>
-    ${today_?`<p class="pill">Tocca a questo giorno · seduta n. ${yearCount(d.data.slice(0,4))-(presenze().includes(d.data)?1:0)+1} del ${d.data.slice(0,4)}</p>`
+    ${tb?`<p class="pill">Seduta n. ${yearCount(d.data.slice(0,4))-(presenze().includes(d.data)?1:0)+1} del ${d.data.slice(0,4)} · ≈ ${estTot(n)}'</p>
+      <p class="small">Total body per le settimane con una sola seduta: tutti i distretti con gli esercizi dell'istruttore, volume da mantenimento (1-2 serie), poi addome e 15' di cardio. Con poche serie conta l'intensità: <b>ultima serie a RPE 8-9</b> (1-2 ripetizioni di riserva); resta a RPE 7-8 sulla panca senza spotter e se spalla o ginocchio danno fastidio. Non cambia la rotazione: la settimana dopo si riparte da G1. Stima con i recuperi della scheda e 3' per cambio esercizio: rispetta il timer.</p>`
+    :today_?`<p class="pill">Tocca a questo giorno · seduta n. ${yearCount(d.data.slice(0,4))-(presenze().includes(d.data)?1:0)+1} del ${d.data.slice(0,4)}</p>`
             :`<p class="small">Questa settimana tocca a <a href="#g${nextDay()}">Giorno ${nextDay()}</a>.</p>`}
-    <div class="seg" role="group" aria-label="Versione della seduta"><button type="button" data-mode="" aria-pressed="${!isShort(n)}">Completa · ≈ ${estTot(dn(n))}'</button><button type="button" data-mode="b" aria-pressed="${isShort(n)}">Versione breve · ≈ ${estTot(dn(n)+"b")}'</button></div>
+    ${tb?"":`<div class="seg" role="group" aria-label="Versione della seduta"><button type="button" data-mode="" aria-pressed="${!isShort(n)}">Completa · ≈ ${estTot(dn(n))}'</button><button type="button" data-mode="b" aria-pressed="${isShort(n)}">Versione breve · ≈ ${estTot(dn(n)+"b")}'</button></div>`}
     ${isShort(n)?`<p class="small">Versione breve: esercizi principali della scheda, meno serie, poi addome e 10' di cardio. RPE 7 nelle prime serie, <b>ultima serie a RPE 8</b> (1-2 ripetizioni di riserva). Resta a RPE 7 sulla panca senza spotter e se spalla o ginocchio danno fastidio. Stima con i recuperi della scheda e 3' per cambio esercizio: rispetta il timer.</p>`:""}
     <div class="box">${BOX[dn(n)]||""}</div>
     <p class="warm">Riscaldamento: ${esc(scheda.riscaldamento||"")}.</p>
@@ -386,7 +405,7 @@ function renderDone(d,t){
   curKey=null;updateBar();
   const key=d.data+"-g"+d.giorno;const Y=d.data.slice(0,4);const [a]=setCount(d);
   view.innerHTML=`<div class="list">
-    <header><h1>Allenamento salvato</h1><p class="sub">Giorno ${dn(d.giorno)}${isShort(d.giorno)?" versione breve":""} · ${fmtDate(d.data,true)}</p></header>
+    <header><h1>Allenamento salvato</h1><p class="sub">${dn(d.giorno)===TBN?"Total body":"Giorno "+dn(d.giorno)}${isShort(d.giorno)?" versione breve":""} · ${fmtDate(d.data,true)}</p></header>
     <section class="cnt" aria-label="Riepilogo seduta">
       <div class="big"><b>${yearCount(Y)}</b><span>volte in palestra<br>nel ${Y}</span></div>
       <div class="stats"><div><b>${a}</b>serie fatte</div><div><b>${Object.values(d.ex||{}).filter(x=>(x.sets||[]).length&&x.sets.every(z=>z.done)).length}</b>esercizi completi</div><div><b>G${nextDay()}</b>prossimo giorno</div></div>
@@ -409,12 +428,12 @@ function exCard(n,e){
   const el=document.createElement("section");el.className="ex";el.dataset.id=e.id;
   const last=lastFor(e.id,d.data+"-g"+n);
   const shownLoad=last&&last.sets.length?last.sets[last.sets.length-1].kg:(e.carico&&!/corpo libero/i.test(e.carico)?e.carico:null);
-  const ld=e.tipo==="cardio"?`<span class="load">10'</span>`:shownLoad?`<span class="load">${esc(shownLoad)}${/^\d+([.,]\d+)?$/.test(shownLoad)&&unit?" kg":""}</span>`:(/corpo libero/i.test(e.carico||"")?`<span class="load tbd">corpo libero</span>`:`<span class="load tbd">da definire</span>`);
+  const ld=e.tipo==="cardio"?`<span class="load">${e.min||10}'</span>`:shownLoad?`<span class="load">${esc(shownLoad)}${/^\d+([.,]\d+)?$/.test(shownLoad)&&unit?" kg":""}</span>`:(/corpo libero/i.test(e.carico||"")?`<span class="load tbd">corpo libero</span>`:`<span class="load tbd">da definire</span>`);
   const prev=last&&e.tipo!=="cardio"?`<p class="prev"><span class="tag">ultima</span><b>${esc(setsText(last.sets,unit))}</b>${last.rpe?` · RPE ${esc(last.rpe)}`:""} (${fmtDate(last.data)})</p>`
                  :`<p class="prev"><span class="tag">rif.</span>${esc(e.riferimento||"nuovo")}</p>`;
   el.innerHTML=`<div class="top"><span class="n">${e.ordine}</span><span class="name">${esc(e.esercizio)}</span>${ld}</div>
     <button type="button" class="donesum" aria-label="Riapri ${esc(e.esercizio)}"></button>
-    <div class="meta"><span><b>${e.tipo==="cardio"?"10 minuti":e.serie+" × "+esc(e.ripetizioni)}</b></span>${e.tipo==="cardio"?"":`<span>recupero <b>${esc(e.recupero)}</b></span>`}<span>≈ ${Math.round(estSec(e)/60)}'</span>${isShort(n)&&e.tipo!=="cardio"&&!/addome/i.test(e.esercizio)?`<span>ultima serie <b>RPE 8</b></span>`:""}</div>
+    <div class="meta"><span><b>${e.tipo==="cardio"?(e.min||10)+" minuti":e.serie+" × "+esc(e.ripetizioni)}</b></span>${e.tipo==="cardio"?"":`<span>recupero <b>${esc(e.recupero)}</b></span>`}<span>≈ ${Math.round(estSec(e)/60)}'</span>${isShort(n)&&e.tipo!=="cardio"&&!/addome/i.test(e.esercizio)?`<span>ultima serie <b>RPE 8</b></span>`:""}</div>
     ${prev}
     ${e.vincolo?`<p class="vinc">${esc(e.vincolo)}</p>`:""}
     ${e.nota_tecnica?`<details class="tech"><summary>Tecnica</summary><p>${esc(e.nota_tecnica)}</p></details>`:""}
@@ -487,7 +506,7 @@ function renderStorico(){
       <button class="btn" type="button" id="bPend">Invia tutte (${pend.length})</button><p class="msg" id="pendMsg" aria-live="polite"></p>
       <textarea class="out" id="pendOut" readonly hidden aria-label="Testo delle sedute da inviare"></textarea></section>`:`<p class="small">Tutte le sedute chiuse sono state inviate.</p>`})()}
     <h2>Sedute salvate nell'app</h2><p class="sub" style="margin-top:-8px">${list.length?list.length+" sedute":"Nessuna seduta salvata"}${db?"":" · solo su questo telefono"}</p>
-    ${list.length?"":`<p class="small">Chiudi una seduta da G1, G2 o G3: comparirà qui con il riepilogo pronto da copiare.</p>`}
+    ${list.length?"":`<p class="small">Chiudi una seduta da G1, G2, G3 o Total body: comparirà qui con il riepilogo pronto da copiare.</p>`}
     <div class="hist" id="hist"></div>
     <section class="panel"><h2>Scheda</h2>
       <p class="small">In uso: <b>${esc(scheda.scheda||"?")}</b> · ${esc(scheda.fonte||"")} · ${(scheda.esercizi||[]).length} esercizi.</p>
@@ -510,7 +529,7 @@ function renderStorico(){
   const h=document.getElementById("hist");
   list.forEach(s=>{
     const p=document.createElement("section");p.className="panel";
-    p.innerHTML=`<h3>${fmtDate(s.data,true)} · Giorno ${dn(s.giorno)}${isShort(s.giorno)?" breve":""}${s.inviata?"":' <span class="tag">da inviare</span>'}</h3><pre></pre>
+    p.innerHTML=`<h3>${fmtDate(s.data,true)} · ${dn(s.giorno)===TBN?"Total body":"Giorno "+dn(s.giorno)}${isShort(s.giorno)?" breve":""}${s.inviata?"":' <span class="tag">da inviare</span>'}</h3><pre></pre>
       <div class="btns"><button class="btn ghost" type="button" data-a="copy">Invia di nuovo</button><button class="btn danger" type="button" data-a="del">Elimina</button></div><p class="msg" aria-live="polite"></p>`;
     const txt=s.testo||summary(s);p.querySelector("pre").textContent=txt;
     const msg=p.querySelector(".msg");
@@ -581,11 +600,11 @@ document.addEventListener("visibilitychange",()=>{if(document.visibilityState===
 /* ---------- routing ---------- */
 function route(){
   const v=(location.hash||"").slice(1);
-  const cur=["g1","g2","g3","storico"].includes(v)?v:"g"+nextDay();
+  const cur=["g1","g2","g3","g4","storico"].includes(v)?v:"g"+nextDay();
   document.querySelectorAll("#nav a .oggi").forEach(x=>x.remove());
   const ta=document.querySelector(`#nav a[data-v="g${nextDay()}"]`);if(ta){const i=document.createElement("i");i.className="oggi";i.title="oggi";ta.firstChild.after(i)}
   document.querySelectorAll("#nav a").forEach(a=>a.setAttribute("aria-current",a.dataset.v===cur?"page":"false"));
-  if(cur==="storico"){curKey=null;updateBar();renderStorico()}else{const g=+cur.slice(1);renderDay(LS.get("modo-g"+g,"")==="b"?g+"b":g)}
+  if(cur==="storico"){curKey=null;updateBar();renderStorico()}else{const g=+cur.slice(1);renderDay(g!==TBN&&LS.get("modo-g"+g,"")==="b"?g+"b":g)}
 }
 window.addEventListener("hashchange",()=>{route();window.scrollTo(0,0)});
 document.getElementById("sbEnd").onclick=()=>{const f=document.getElementById("fineT");if(!f)return;
@@ -599,7 +618,7 @@ statusText();
 try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}
 if("serviceWorker" in navigator){window.addEventListener("load",()=>navigator.serviceWorker.register("sw.js").catch(()=>{}))}
 function backupObj(){return {app:"reforged-lv",versione:1,esportato:new Date().toISOString(),sedute,extra,scheda:scheda===EMBED?null:scheda,
-  bozze:[1,2,3,"1b","2b","3b"].map(n=>LS.get("bozza-g"+n,null)).filter(Boolean)}}
+  bozze:[1,2,3,4,"1b","2b","3b"].map(n=>LS.get("bozza-g"+n,null)).filter(Boolean)}}
 </script>
 
 </body></html>
