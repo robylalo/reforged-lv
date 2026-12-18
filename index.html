@@ -224,11 +224,14 @@ const SHORT={
   1:[["L2-G1-01",3],["L2-G1-02",3],["L2-G1-04",2],["L2-G1-05",2],["L2-G1-08",3],["ADD",3],["CARDIO",1]],
   2:[["L2-G2-01",3],["L2-G2-03",3],["L2-G2-04",3],["L2-G2-05",2],["ADD",3],["CARDIO",1]],
   3:[["L2-G3-02",3],["L2-G3-03",2],["L2-G3-04",3],["L2-G3-06",3],["ADD",3],["CARDIO",1]]};
-/* Total body (giorno 4, fuori rotazione): per le settimane con una sola seduta. Esercizi della scheda (stessi id, quindi stessi carichi storici), meno serie,
-   tutti i gruppi (petto, dorso, quadricipiti, femorali, polpacci, spalle, tricipiti, bicipiti, addome) e 15' di cardio. Esclusi su indicazione: stacchi rumeni, overhead, belt squat al parallelo, trazioni. Stima ≈ 89' con lo stesso calcolo. */
-const TB=[["L2-G1-01",3,{carico:"25 kg",riferimento:"kg di sole piastre, bilanciere 25 escluso"}],["L2-G3-02",3],["L2-G2-05",2],
-  ["L2-G2-03",3,{vincolo:"Ginocchio dx: arriva a ginocchio caldo (dopo il leg curl). Il fermo tiene la flessione caricata. Piedi medio-alti."}],
-  ["L2-G2-08",2],["L2-G1-05",2],["L2-G1-08",2],["L2-G3-06",2],["ADD",2],["CARDIO",15]];
+/* Total body (giorno 4, fuori rotazione): per le settimane con una sola seduta. Solo esercizi della scheda (stessi id, quindi stessi carichi storici),
+   tutti i distretti coperti, volume da mantenimento: 2 serie ai multiarticolari e ai gruppi senza lavoro indiretto, 1 serie dove c'è già lavoro indiretto
+   (tricipiti dalla panca, bicipiti da lat e pulley, polpacci 6+6+6 a cedimento). Alterna sopra/sotto, leg curl prima della pressa (ginocchio caldo), cardio in fondo.
+   Esclusi su indicazione: stacchi rumeni, overhead, belt squat al parallelo, trazioni. Stima ≈ 89' con lo stesso calcolo. */
+const TB=[["L2-G2-05",2,{vincolo:"Ginocchio dx: serve anche a scaldare il ginocchio prima della pressa."}],
+  ["L2-G1-01",2,{carico:"25 kg",riferimento:"kg di sole piastre, bilanciere 25 escluso"}],
+  ["L2-G2-03",2,{vincolo:"Ginocchio dx: arriva a ginocchio caldo (dopo il leg curl). Il fermo tiene la flessione caricata. Piedi medio-alti."}],
+  ["L2-G3-02",2],["L2-G2-06",2],["L2-G3-04",2],["L2-G2-07",1],["L2-G1-05",2],["L2-G2-08",1],["L2-G1-08",1],["L2-G3-06",1],["ADD",2],["CARDIO",15]];
 const TBN=4;
 function dayLabel(k){const n=dn(k);return n===TBN?"Total body":`Giorno ${n} · ${dayTitle(n)}`}
 const UNI=new Set(["L2-G1-05","L2-G2-05","L2-G3-03","L2-G3-07"]);
@@ -356,7 +359,7 @@ function renderDay(n){
     <header><h1>${esc(dayLabel(n))}</h1>
       <p class="sub">Seduta del <input id="dData" type="date" value="${esc(d.data)}" style="font:inherit;color:inherit;background:transparent;border:none;padding:0"> · scheda ${esc(scheda.scheda||"")}</p></header>
     ${tb?`<p class="pill">Seduta n. ${yearCount(d.data.slice(0,4))-(presenze().includes(d.data)?1:0)+1} del ${d.data.slice(0,4)} · ≈ ${estTot(n)}'</p>
-      <p class="small">Total body per le settimane con una sola seduta: esercizi principali dei tre giorni, meno serie, poi addome e 15' di cardio. Non cambia la rotazione: la settimana dopo si riparte da G1. Stima con i recuperi della scheda e 3' per cambio esercizio: rispetta il timer.</p>`
+      <p class="small">Total body per le settimane con una sola seduta: tutti i distretti con gli esercizi dell'istruttore, volume da mantenimento (1-2 serie), poi addome e 15' di cardio. Con poche serie conta l'intensità: <b>ultima serie a RPE 8-9</b> (1-2 ripetizioni di riserva); resta a RPE 7-8 sulla panca senza spotter e se spalla o ginocchio danno fastidio. Non cambia la rotazione: la settimana dopo si riparte da G1. Stima con i recuperi della scheda e 3' per cambio esercizio: rispetta il timer.</p>`
     :today_?`<p class="pill">Tocca a questo giorno · seduta n. ${yearCount(d.data.slice(0,4))-(presenze().includes(d.data)?1:0)+1} del ${d.data.slice(0,4)}</p>`
             :`<p class="small">Questa settimana tocca a <a href="#g${nextDay()}">Giorno ${nextDay()}</a>.</p>`}
     ${tb?"":`<div class="seg" role="group" aria-label="Versione della seduta"><button type="button" data-mode="" aria-pressed="${!isShort(n)}">Completa · ≈ ${estTot(dn(n))}'</button><button type="button" data-mode="b" aria-pressed="${isShort(n)}">Versione breve · ≈ ${estTot(dn(n)+"b")}'</button></div>`}
