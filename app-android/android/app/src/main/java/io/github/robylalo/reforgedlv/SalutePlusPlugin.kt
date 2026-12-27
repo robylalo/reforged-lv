@@ -16,6 +16,7 @@ import androidx.health.connect.client.records.StepsRecord
 import androidx.health.connect.client.records.TotalCaloriesBurnedRecord
 import androidx.health.connect.client.records.WeightRecord
 import androidx.health.connect.client.request.AggregateGroupByPeriodRequest
+import androidx.health.connect.client.request.AggregateRequest
 import androidx.health.connect.client.request.ReadRecordsRequest
 import androidx.health.connect.client.time.TimeRangeFilter
 import com.getcapacitor.JSArray
@@ -44,14 +45,14 @@ class SalutePlusPlugin : Plugin() {
     private val pTotal = HealthPermission.getReadPermission(TotalCaloriesBurnedRecord::class)
     private val pFat = HealthPermission.getReadPermission(BodyFatRecord::class)
     private val pLean = HealthPermission.getReadPermission(LeanBodyMassRecord::class)
+    private val pExercise = HealthPermission.getReadPermission(ExerciseSessionRecord::class)
+    private val pActive = HealthPermission.getReadPermission(ActiveCaloriesBurnedRecord::class)
     private val permissions = setOf(
-        pNutrition, pTotal, pFat, pLean,
+        pExercise, pActive, pNutrition, pTotal, pFat, pLean,
         HealthPermission.getReadPermission(StepsRecord::class),
         HealthPermission.getReadPermission(SleepSessionRecord::class),
-        HealthPermission.getReadPermission(ActiveCaloriesBurnedRecord::class),
         HealthPermission.getReadPermission(HydrationRecord::class),
-        HealthPermission.getReadPermission(WeightRecord::class),
-        HealthPermission.getReadPermission(ExerciseSessionRecord::class)
+        HealthPermission.getReadPermission(WeightRecord::class)
     )
 
     /** Un solo foglio di permessi per tutti i dati che l'app legge. */
@@ -150,6 +151,41 @@ class SalutePlusPlugin : Plugin() {
                         meals.put(o)
                     }
                 }
+                // Attività registrate, con le calorie che Salute ha in quell'intervallo: se mancano, l'app le stima da tipo e durata.
+                val sessions = JSArray()
+                var sessionsOk = false
+                if (pExercise in granted) try {
+                    var token: String? = null
+                    do {
+                        val page = client.readRecords(
+                            ReadRecordsRequest(ExerciseSessionRecord::class, range, pageToken = token)
+                        )
+                        page.records.forEach { r ->
+                            val window = TimeRangeFilter.between(r.startTime, r.endTime)
+                            val wanted = mutableSetOf<AggregateMetric<*>>()
+                            if (pActive in granted) wanted.add(ActiveCaloriesBurnedRecord.ACTIVE_CALORIES_TOTAL)
+                            if (pTotal in granted) wanted.add(TotalCaloriesBurnedRecord.ENERGY_TOTAL)
+                            val sums = if (wanted.isEmpty() || !r.endTime.isAfter(r.startTime)) null
+                                else client.aggregate(AggregateRequest(wanted, window))
+                            val zone = r.startZoneOffset ?: ZoneId.systemDefault().rules.getOffset(r.startTime)
+                            val (name, met) = kind(r.exerciseType)
+                            val o = JSObject()
+                            o.put("data", r.startTime.atOffset(zone).toLocalDate().toString())
+                            o.put("da", r.startTime.toEpochMilli())
+                            o.put("a", r.endTime.toEpochMilli())
+                            o.put("tipo", name)
+                            o.put("met", met)
+                            o.put("app", r.metadata.dataOrigin.packageName)
+                            sums?.get(ActiveCaloriesBurnedRecord.ACTIVE_CALORIES_TOTAL)?.let { o.put("attive", it.inKilocalories) }
+                            sums?.get(TotalCaloriesBurnedRecord.ENERGY_TOTAL)?.let { o.put("totali", it.inKilocalories) }
+                            sessions.put(o)
+                        }
+                        token = page.pageToken
+                    } while (!token.isNullOrEmpty())
+                    sessionsOk = true
+                } catch (e: Exception) {
+                    // Senza le attività restano comunque validi pasti, calorie e misure.
+                }
                 val body = JSArray()
                 fun add(k: String, time: String, v: Double) {
                     val o = JSObject()
@@ -170,11 +206,37 @@ class SalutePlusPlugin : Plugin() {
                 out.put("giorni", days)
                 out.put("corpo", body)
                 out.put("pasti", meals)
+                if (sessionsOk) out.put("sedute", sessions)
                 call.resolve(out)
             } catch (e: Exception) {
                 call.reject(e.message ?: "Lettura non riuscita")
             }
         }
+    }
+
+    /** Nome e intensità media (MET, multipli del metabolismo a riposo) per stimare le attività senza calorie. */
+    private fun kind(type: Int): Pair<String, Double> = when (type) {
+        ExerciseSessionRecord.EXERCISE_TYPE_WALKING -> "Camminata" to 3.5
+        ExerciseSessionRecord.EXERCISE_TYPE_HIKING -> "Escursione" to 5.3
+        ExerciseSessionRecord.EXERCISE_TYPE_RUNNING -> "Corsa" to 8.5
+        ExerciseSessionRecord.EXERCISE_TYPE_RUNNING_TREADMILL -> "Tapis roulant" to 8.0
+        ExerciseSessionRecord.EXERCISE_TYPE_BIKING -> "Bici" to 6.8
+        ExerciseSessionRecord.EXERCISE_TYPE_BIKING_STATIONARY -> "Cyclette" to 5.5
+        ExerciseSessionRecord.EXERCISE_TYPE_ELLIPTICAL -> "Ellittica" to 5.0
+        ExerciseSessionRecord.EXERCISE_TYPE_ROWING_MACHINE -> "Vogatore" to 5.5
+        ExerciseSessionRecord.EXERCISE_TYPE_STRENGTH_TRAINING -> "Pesi" to 3.5
+        ExerciseSessionRecord.EXERCISE_TYPE_WEIGHTLIFTING -> "Pesi" to 3.5
+        ExerciseSessionRecord.EXERCISE_TYPE_CALISTHENICS -> "Corpo libero" to 3.8
+        ExerciseSessionRecord.EXERCISE_TYPE_HIGH_INTENSITY_INTERVAL_TRAINING -> "HIIT" to 7.0
+        ExerciseSessionRecord.EXERCISE_TYPE_SWIMMING_POOL -> "Nuoto" to 5.8
+        ExerciseSessionRecord.EXERCISE_TYPE_SWIMMING_OPEN_WATER -> "Nuoto" to 6.0
+        ExerciseSessionRecord.EXERCISE_TYPE_YOGA -> "Yoga" to 2.5
+        ExerciseSessionRecord.EXERCISE_TYPE_PILATES -> "Pilates" to 3.0
+        ExerciseSessionRecord.EXERCISE_TYPE_STRETCHING -> "Stretching" to 2.3
+        ExerciseSessionRecord.EXERCISE_TYPE_DANCING -> "Ballo" to 5.0
+        ExerciseSessionRecord.EXERCISE_TYPE_SOCCER -> "Calcio" to 7.0
+        ExerciseSessionRecord.EXERCISE_TYPE_TENNIS -> "Tennis" to 6.8
+        else -> "Attività" to 3.5
     }
 
     override fun handleOnDestroy() {
