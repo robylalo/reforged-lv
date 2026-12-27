@@ -1,0 +1,61 @@
+# Costruisce l'APK Android di ReForged LV (Capacitor + Connessione Salute).
+# Su main, se ci sono i secret REFORGED_KEYSTORE_B64 (chiave in base64) e REFORGED_KEY_PASS, pubblica l'APK firmato nella release "android":
+# https://github.com/robylalo/reforged-lv/releases/download/android/reforged-lv.apk
+name: APK Android
+on:
+  push:
+    branches: [main]
+    paths: ["index.html", "icon-*.png", "sfondo-oggi.webp", "manifest.webmanifest", "app-android/**", ".github/workflows/android.yml"]
+  pull_request:
+    paths: ["index.html", "icon-*.png", "sfondo-oggi.webp", "manifest.webmanifest", "app-android/**", ".github/workflows/android.yml"]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: app-android/package-lock.json
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - name: Web + sync Capacitor
+        working-directory: app-android
+        run: npm ci && npm run sync
+      - name: Build APK
+        working-directory: app-android/android
+        env:
+          KEYPASS: ${{ secrets.REFORGED_KEY_PASS }}
+          KEYSTORE_B64: ${{ secrets.REFORGED_KEYSTORE_B64 }}
+        run: |
+          if [ -n "$KEYPASS" ] && [ -n "$KEYSTORE_B64" ]; then
+            export REFORGED_KEYSTORE="$RUNNER_TEMP/firma-reforged.p12"
+            echo "$KEYSTORE_B64" | base64 -d > "$REFORGED_KEYSTORE"
+            export REFORGED_KEYSTORE_PASSWORD="$KEYPASS" REFORGED_KEY_PASSWORD="$KEYPASS" REFORGED_KEY_ALIAS=reforged
+          else
+            echo "::warning::Secret di firma mancanti: APK non firmato, non installabile."
+            unset KEYPASS
+          fi
+          chmod +x gradlew
+          ./gradlew assembleRelease --no-daemon
+          f=$(ls app/build/outputs/apk/release/*.apk | head -1)
+          cp "$f" "$GITHUB_WORKSPACE/reforged-lv.apk"
+          if [ -n "$KEYPASS" ]; then echo "SIGNED=1" >> "$GITHUB_ENV"; fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: reforged-lv-apk
+          path: reforged-lv.apk
+      - name: Pubblica nella release "android"
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && env.SIGNED == '1'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete android --yes --cleanup-tag || true
+          gh release create android reforged-lv.apk --target "$GITHUB_SHA" --title "ReForged LV per Android (build $GITHUB_RUN_NUMBER)" \
+            --notes "Scarica reforged-lv.apk dal telefono e installalo. Ogni build nuova si installa sopra la precedente senza perdere i dati."
