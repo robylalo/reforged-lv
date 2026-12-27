@@ -111,12 +111,22 @@ class SalutePlusPlugin : Plugin() {
                 val meals = JSArray()
                 if (pNutrition in granted) {
                     val sums = sortedMapOf<String, DoubleArray>()
+                    val seen = HashSet<List<Any?>>()
                     var token: String? = null
                     do {
                         val page = client.readRecords(
                             ReadRecordsRequest(NutritionRecord::class, range, pageSize = 1000, pageToken = token)
                         )
                         page.records.forEach { r ->
+                            // stessa app, stesso istante, stesso cibo e stessi valori: voce scritta due volte
+                            val twin = !seen.add(
+                                listOf(
+                                    r.metadata.dataOrigin.packageName, r.startTime, r.mealType, r.name,
+                                    r.energy?.inKilocalories, r.protein?.inGrams,
+                                    r.totalCarbohydrate?.inGrams, r.totalFat?.inGrams
+                                )
+                            )
+                            if (twin) return@forEach
                             val zone = r.startZoneOffset ?: ZoneId.systemDefault().rules.getOffset(r.startTime)
                             val day = r.startTime.atOffset(zone).toLocalDate().toString()
                             val sum = sums.getOrPut(day + "|" + r.metadata.dataOrigin.packageName) { DoubleArray(5) }
