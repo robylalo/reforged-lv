@@ -164,23 +164,28 @@ table.wk td.ok{color:var(--accent);font-weight:600}
 .bil.over .v{color:var(--warn)}
 .cons{margin:0;font-size:14px;line-height:1.45}
 .src{font-size:11px;color:var(--muted);font-weight:500}
-/* Vetro nero e verde in tutta l'app: sfondo di montagna fisso (disegnato per l'app), pannelli semitrasparenti, verde per ciò che è attivo. */
-html.vetro:root:root{--bg:rgba(6,11,9,.42);--card:rgba(20,30,26,.42);--fg:#f1f6f3;--muted:#b7c6be;--line:rgba(214,240,227,.17);--pieno:#101613;
+/* Vetro nero e verde in tutta l'app: bagliori verdi sfumati su nero, fissi, e pannelli semitrasparenti, verde per ciò che è attivo. */
+html.vetro:root:root{--bg:rgba(6,11,9,.42);--card:rgba(210,255,234,.065);--fg:#f1f6f3;--muted:#b7c6be;--line:rgba(214,240,227,.16);--pieno:#101613;
   --accent:#5cc597;--accent-soft:rgba(92,197,151,.2);--on-accent:#0d1411;--bad:#ff9d94;--warn:#f6b571;--warn-soft:rgba(74,48,18,.62);
   --orlo:inset 0 1px 0 rgba(222,255,240,.16),0 8px 24px rgba(0,0,0,.28);--sfoca:blur(16px) saturate(1.3);color-scheme:dark;background:#0b100e}
 html.vetro body{background:none}
-html.vetro #sfondo{position:fixed;inset:0;height:100lvh;z-index:-1;background:linear-gradient(rgba(6,10,8,.3),rgba(6,10,8,.42)),url(sfondo-oggi.webp) 50% 40%/cover no-repeat #0b100e}
-html.vetro nav{background:rgba(9,14,12,.6);-webkit-backdrop-filter:var(--sfoca);backdrop-filter:var(--sfoca)}
-html.vetro body::before{background:rgba(9,14,12,.6);-webkit-backdrop-filter:var(--sfoca);backdrop-filter:var(--sfoca)}
+/* la grana leggerissima evita le bande nelle sfumature scure */
+html.vetro #sfondo{position:fixed;inset:0;height:100lvh;z-index:-1;background:
+  url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 .05 0'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23g)'/%3E%3C/svg%3E"),
+  radial-gradient(75% 38% at 92% 10%,rgba(58,160,116,.4),transparent 100%),
+  radial-gradient(85% 40% at 0% 52%,rgba(34,118,84,.4),transparent 100%),
+  radial-gradient(80% 36% at 100% 94%,rgba(46,138,100,.32),transparent 100%),#080c0a}
+html.vetro nav{background:rgba(9,14,12,.8);-webkit-backdrop-filter:var(--sfoca);backdrop-filter:var(--sfoca)}
+html.vetro body::before{background:rgba(9,14,12,.8);-webkit-backdrop-filter:var(--sfoca);backdrop-filter:var(--sfoca)}
 html.vetro nav{border-bottom:1px solid var(--line);padding-inline:8px}
 html.vetro nav a{background:rgba(222,255,240,.06);border-width:1px}
 html.vetro nav a[aria-current="page"]{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
-html.vetro :is(.tile,.panel,.streaks,.cnt,.ex,.dnav button,.seg button){background:var(--card);color:var(--fg);border:1px solid var(--line);box-shadow:var(--orlo);-webkit-backdrop-filter:var(--sfoca);backdrop-filter:var(--sfoca)}
+html.vetro :is(.tile,.panel,.streaks,.cnt,.ex,.dnav button,.seg button){background:var(--card);color:var(--fg);border:1px solid var(--line);box-shadow:var(--orlo)}
 html.vetro :is(.tile,.panel,.streaks,.cnt,.ex){border-radius:18px}
 html.vetro :is(.tile.ok,.ex.done){border-color:var(--accent)}
 html.vetro :is(.streaks,.cnt) b{color:var(--accent)}
 html.vetro .cnt{--on-accent:var(--accent)}
-html.vetro .box{border:1px solid rgba(246,181,113,.24);border-radius:14px;-webkit-backdrop-filter:var(--sfoca);backdrop-filter:var(--sfoca)}
+html.vetro .box{border:1px solid rgba(246,181,113,.24);border-radius:14px}
 html.vetro .meter{background:rgba(222,255,240,.15)}
 html.vetro :is(.qa button,.chip,.set .chk){background:rgba(222,255,240,.07);border-width:1px;border-color:rgba(214,240,227,.22)}
 html.vetro .set .chk[aria-pressed="true"]{background:var(--accent);border-color:var(--accent)}

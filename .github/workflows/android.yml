@@ -5,9 +5,9 @@ name: APK Android
 on:
   push:
     branches: [main]
-    paths: ["index.html", "icon-*.png", "sfondo-oggi.webp", "manifest.webmanifest", "app-android/**", ".github/workflows/android.yml"]
+    paths: ["index.html", "icon-*.png", "manifest.webmanifest", "app-android/**", ".github/workflows/android.yml"]
   pull_request:
-    paths: ["index.html", "icon-*.png", "sfondo-oggi.webp", "manifest.webmanifest", "app-android/**", ".github/workflows/android.yml"]
+    paths: ["index.html", "icon-*.png", "manifest.webmanifest", "app-android/**", ".github/workflows/android.yml"]
   workflow_dispatch:
 permissions:
   contents: write
