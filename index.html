@@ -291,15 +291,34 @@ const SHORT={
    (tricipiti dalla panca, bicipiti da lat e pulley, polpacci 6+6+6 a cedimento). Alterna sopra/sotto, leg curl prima della pressa (ginocchio caldo), cardio in fondo.
    Esclusi su indicazione: stacchi rumeni, overhead, belt squat al parallelo, trazioni. Stima ≈ 89' con lo stesso calcolo. */
 const TB=[["L2-G2-05",2,{vincolo:"Ginocchio dx: serve anche a scaldare il ginocchio prima della pressa."}],
-  ["L2-G1-01",2,{carico:"25 kg",riferimento:"kg di sole piastre, bilanciere 25 escluso"}],
+  ["L2-G1-01",2,{carico:"25 kg",riferimento:"kg di sole piastre"}],
   ["L2-G2-03",2,{vincolo:"Ginocchio dx: arriva a ginocchio caldo (dopo il leg curl). Il fermo tiene la flessione caricata. Piedi medio-alti."}],
   ["L2-G3-02",2],["L2-G2-06",2],["L2-G3-04",2],["L2-G2-07",1],["L2-G1-05",2],["L2-G2-08",1],["L2-G1-08",1],["L2-G3-06",1],["ADD",2],["CARDIO",15]];
 const TBN=4;
+/* Panca piana: si scrivono i kg di sole piastre, il bilanciere è sempre indicato a parte. "std" sostituisce il carico della scheda, che è in kg totali. */
+const BAR={"L2-G1-01":{kg:20,std:{carico:"30 kg",riferimento:"30 di piastre 4x8 (9/11)"}}};
+function barTot(e,kg){const b=BAR[e.id],v=parseFloat(String(kg||"").replace(",","."));return b&&!isNaN(v)?String(v+b.kg).replace(".",","):""}
+/* riga per riepilogo e scheda: " piastre + bilanciere 20 (tot 40/50)" */
+function barText(e,sets){const b=BAR[e.id];if(!b)return "";const t=[...new Set(sets.map(x=>barTot(e,x.kg)).filter(Boolean))];
+  return ` kg di piastre + bilanciere ${b.kg}`+(t.length?` (tot ${t.join("/")})`:"")}
+/* il 7/12 la panca era stata scritta in totale con un bilanciere da 25: riportata a sole piastre, una volta sola */
+function fixPanca(list){let n=0;const map={"45":"20","55":"30"};
+  for(const s of list){const x=s.ex&&s.ex["L2-G1-01"];
+    // il 4/12 era già in piastre: si aggiunge solo il bilanciere al riepilogo
+    if(s.key==="2026-12-04-g1"&&x&&!x.piastre){x.piastre=true;s.testo=summary(s);n++}
+    if(s.key!=="2026-12-07-g1")continue;
+    if(!x||x.piastre||!(x.sets||[]).some(t=>t.done)||!x.sets.filter(t=>t.done).every(t=>map[t.kg]))continue;
+    x.sets.forEach(t=>{if(map[t.kg])t.kg=map[t.kg]});x.piastre=true;s.testo=summary(s);n++}
+  // bozze non ancora iniziate con il vecchio totale: riparte dal carico corretto
+  if(n)for(const k of ["1","1b","4"]){const d=LS.get("bozza-g"+k,null),x=d&&d.ex&&d.ex["L2-G1-01"];
+    if(x&&!x.sets.some(t=>t.done)){x.sets.forEach(t=>{if(map[t.kg])t.kg=map[t.kg]});LS.set("bozza-g"+k,d)}delete drafts[k]}
+  return n}
 function dayLabel(k){const n=dn(k);return n===TBN?"Total body":`Giorno ${n} · ${dayTitle(n)}`}
 const UNI=new Set(["L2-G1-05","L2-G2-05","L2-G3-03","L2-G3-07"]);
 function dn(k){return parseInt(k,10)}
 function isShort(k){return String(k).endsWith("b")}
-function exOf(k){const n=dn(k);const allEx=scheda.esercizi||[];
+function exOf(k){return exBase(k).map(e=>BAR[e.id]&&/tot/i.test(e.carico||"")?Object.assign({},e,BAR[e.id].std):e)}
+function exBase(k){const n=dn(k);const allEx=scheda.esercizi||[];
   const all=allEx.filter(e=>e.giorno===n).sort((a,b)=>a.ordine-b.ordine);
   const addRef=all.find(e=>/addome/i.test(e.esercizio))||allEx.find(e=>/addome/i.test(e.esercizio));
   const cardio=(o,min=10)=>({id:"BR-CARDIO",giorno:n,ordine:o,esercizio:"Cardio",serie:1,ripetizioni:min+"'",min,recupero:"—",carico:null,
@@ -372,7 +391,7 @@ function summary(d){
     let line=`${i+1}. ${e.esercizio}: `;
     if(!done.length)line+="non fatto";
     else if(e.tipo==="cardio")line+=`${done[0].kg||"?"} min${done[0].rip?" · livello "+done[0].rip:""}`;
-    else{line+=setsText(done,unitOf(e));if(/foro/i.test(e.carico||"")&&!/foro/i.test(done[0].kg||""))line+=" (fori)";
+    else{line+=setsText(done,unitOf(e))+barText(e,done);if(/foro/i.test(e.carico||"")&&!/foro/i.test(done[0].kg||""))line+=" (fori)";
       if(done.length<e.serie)line+=` [${done.length}/${e.serie} serie]`;
       if(x.rpe)line+=` · RPE ${x.rpe}`}
     if(x&&x.nota)line+=` · ${x.nota}`;
@@ -492,12 +511,13 @@ function exCard(n,e){
   const last=lastFor(e.id,d.data+"-g"+n);
   const shownLoad=last&&last.sets.length?last.sets[last.sets.length-1].kg:(e.carico&&!/corpo libero/i.test(e.carico)?e.carico:null);
   const ld=e.tipo==="cardio"?`<span class="load">${e.min||10}'</span>`:shownLoad?`<span class="load">${esc(shownLoad)}${/^\d+([.,]\d+)?$/.test(shownLoad)&&unit?" kg":""}</span>`:(/corpo libero/i.test(e.carico||"")?`<span class="load tbd">corpo libero</span>`:`<span class="load tbd">da definire</span>`);
-  const prev=last&&e.tipo!=="cardio"?`<p class="prev"><span class="tag">ultima</span><b>${esc(setsText(last.sets,unit))}</b>${last.rpe?` · RPE ${esc(last.rpe)}`:""} (${fmtDate(last.data)})</p>`
+  const prev=last&&e.tipo!=="cardio"?`<p class="prev"><span class="tag">ultima</span><b>${esc(setsText(last.sets,unit))}</b>${esc(barText(e,last.sets))}${last.rpe?` · RPE ${esc(last.rpe)}`:""} (${fmtDate(last.data)})</p>`
                  :`<p class="prev"><span class="tag">rif.</span>${esc(e.riferimento||"nuovo")}</p>`;
   el.innerHTML=`<div class="top"><span class="n">${e.ordine}</span><span class="name">${esc(e.esercizio)}</span>${ld}</div>
     <button type="button" class="donesum" aria-label="Riapri ${esc(e.esercizio)}"></button>
     <div class="meta"><span><b>${e.tipo==="cardio"?(e.min||10)+" minuti":e.serie+" × "+esc(e.ripetizioni)}</b></span>${e.tipo==="cardio"?"":`<span>recupero <b>${esc(e.recupero)}</b></span>`}<span>≈ ${Math.round(estSec(e)/60)}'</span>${isShort(n)&&e.tipo!=="cardio"&&!/addome/i.test(e.esercizio)?`<span>ultima serie <b>RPE 8</b></span>`:""}</div>
     ${prev}
+    ${BAR[e.id]?`<p class="prev"><span class="tag">bilanciere</span>${BAR[e.id].kg} kg, già contato a parte: scrivi solo le piastre<b class="btot"></b></p>`:""}
     ${e.vincolo?`<p class="vinc">${esc(e.vincolo)}</p>`:""}
     ${e.nota_tecnica?`<details class="tech"><summary>Tecnica</summary><p>${esc(e.nota_tecnica)}</p></details>`:""}
     <div class="sets"></div>
@@ -506,7 +526,8 @@ function exCard(n,e){
     <button type="button" class="btn ghost next" hidden>Fatto · esercizio successivo</button>`;
   const sets=el.querySelector(".sets");const nextB=el.querySelector(".next");const sum=el.querySelector(".donesum");
   const allDone=()=>x.sets.every(s=>s.done);
-  const refresh=()=>{const dn_=allDone();el.classList.toggle("done",dn_);nextB.hidden=!dn_;
+  const refresh=()=>{const dn_=allDone();
+    const bt=el.querySelector(".btot");if(bt){const t=[...new Set(x.sets.map(s=>barTot(e,s.kg)).filter(Boolean))];bt.textContent=t.length?` · totale ${t.join("/")} kg`:""}el.classList.toggle("done",dn_);nextB.hidden=!dn_;
     if(!dn_)el.classList.remove("collapsed");
     const ds=x.sets.filter(s=>s.done);
     sum.textContent="✓ "+(e.tipo==="cardio"?`${ds[0]?ds[0].kg:""} min`:setsText(ds,unit))+(x.rpe?` · RPE ${x.rpe}`:"")+" · tocca per riaprire"};
@@ -521,7 +542,7 @@ function exCard(n,e){
   x.sets.forEach((s,i)=>{
     const r=document.createElement("div");r.className="set";
     r.innerHTML=`<button type="button" class="chk" aria-pressed="${s.done}" aria-label="${esc(e.esercizio)} serie ${i+1} fatta">S${i+1}</button>
-      <label class="fld"><input id="kg-${e.id}-${i}" type="text" ${unit&&!/foro/i.test(s.kg)?'inputmode="decimal"':''} value="${esc(s.kg)}" aria-label="Carico serie ${i+1}"><span>${e.tipo==="cardio"?"min":(unit||"foro")}</span></label>
+      <label class="fld"><input id="kg-${e.id}-${i}" type="text" ${unit&&!/foro/i.test(s.kg)?'inputmode="decimal"':''} value="${esc(s.kg)}" aria-label="Carico serie ${i+1}"><span>${e.tipo==="cardio"?"min":BAR[e.id]?"piastre":(unit||"foro")}</span></label>
       <label class="fld"><input id="rp-${e.id}-${i}" type="text" inputmode="numeric" value="${esc(s.rip)}" aria-label="${e.tipo==="cardio"?"Livello":"Ripetizioni serie "+(i+1)}"><span>${e.tipo==="cardio"?"liv.":"rip"}</span></label>`;
     const [b]=r.getElementsByTagName("button");const [kg,rp]=r.getElementsByTagName("input");
     kg.oninput=()=>{s.kg=kg.value.trim();
@@ -619,7 +640,7 @@ function renderStorico(){
     LS.set("ultimo-backup",today());statusText();bMsg.className="msg";bMsg.textContent="Backup salvato in Download."};
   document.getElementById("fBak").onchange=async ev=>{const f=ev.target.files[0];if(!f)return;
     try{const j=JSON.parse(await f.text());if(!["reforged-lv","diario-allenamento"].includes(j.app)||!Array.isArray(j.sedute))throw 0;
-      const map=new Map(sedute.map(x=>[x.key,x]));j.sedute.forEach(x=>{if(x&&x.key)map.set(x.key,x)});sedute=[...map.values()];LS.set("sedute-locali",sedute);
+      const map=new Map(sedute.map(x=>[x.key,x]));j.sedute.forEach(x=>{if(x&&x.key)map.set(x.key,x)});sedute=[...map.values()];fixPanca(sedute);LS.set("sedute-locali",sedute);
       extra=[...new Set(extra.concat(j.extra||[]))];LS.set("presenze-extra",extra);
       if(j.scheda&&Array.isArray(j.scheda.esercizi)){scheda=j.scheda;LS.set("scheda",scheda)}
       if(j.oggi&&j.oggi.giorni){for(const [d,v] of Object.entries(j.oggi.giorni)){if(!giorni[d])giorni[d]=v}saveGiorni();if(j.oggi.obiettivi){obj=Object.assign({},OBJ0,j.oggi.obiettivi);LS.set("oggi-obiettivi",obj)}}
@@ -1099,6 +1120,7 @@ function route(){
 window.addEventListener("hashchange",()=>{route();window.scrollTo(0,0)});
 document.getElementById("sbEnd").onclick=()=>{const f=document.getElementById("fineT");if(!f)return;
   const y=f.getBoundingClientRect().top+window.scrollY-(document.getElementById("nav").offsetHeight+8);window.scrollTo({top:y});f.focus({preventScroll:true})};
+if(fixPanca(sedute))LS.set("sedute-locali",sedute);
 route();
 
 /* ---------- offline e backup ---------- */
