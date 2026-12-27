@@ -739,6 +739,12 @@ function correzione(){for(const n of [28,21]){const y=addDays(today(),-1),w=seri
     const reale=mean(ds.map(d=>gday(d).kcalIn))-sl*KCAL_KG;
     return {n,slope:sl,v:Math.max(-COR_MAX,Math.min(COR_MAX,reale-mean(ds.map(consumoGrezzo))))}}
   return null}
+/* attività del giorno rispetto alla media dei 14 giorni prima (calorie totali di Salute). Solo i giorni con attività vera: quando il telefono non registra, Salute dà il solo metabolismo di base */
+const EXTRA_MAX=600;
+function attivita(d){const c=corpo(d),ok=x=>{const v=gday(x).kcalOut;return v!=null&&c&&v>=c.bmr*1.05&&v<=c.bmr*2.8?v:null};
+  const a=[];for(let i=1;i<=14;i++){const v=ok(addDays(d,-i));if(v!=null)a.push(v)}
+  if(a.length<5)return null;const media=mean(a),v=ok(d),x=v==null?0:v-media;
+  return {media:Math.round(media),oggi:gday(d).kcalOut,extra:x>=50?Math.min(EXTRA_MAX,Math.round(x/10)*10):0}}
 function quadro(d){
   const t=today(),oggi=d===t,cor=correzione(),cv=cor?cor.v:0,c=corpo(d),g=gday(d);
   const cons=x=>{const v=consumoGrezzo(x);return v==null?null:v+cv};
@@ -747,13 +753,14 @@ function quadro(d){
   const medio=cs.length>=3?mean(cs):null;
   const mant=medio!=null?medio:(c?c.bmr*1.5+cv:(oggi?null:cons(d)));
   const def=Math.max(0,Math.min(500,obj.def));
-  const target=obj.kcal>0?Math.max(obj.min,obj.kcal):mant==null?null:Math.round(Math.max(obj.min,mant-def)/10)*10;
-  const consumo=oggi?mant:cons(d);
+  const att=attivita(d),extra=att?att.extra:0;
+  const base=obj.kcal>0?Math.max(obj.min,obj.kcal):mant==null?null:Math.round(Math.max(obj.min,mant-def)/10)*10,target=base==null?null:base+extra;
+  const consumo=oggi?(mant==null?null:Math.max(mant+extra,att&&att.oggi||0)):cons(d);
   const bil=g.kcalIn!=null&&consumo!=null?Math.round(g.kcalIn-consumo):null;
   const val=sett.filter(x=>diarioOk(x)&&cons(x)!=null).map(x=>gday(x).kcalIn-cons(x));
   const gras=c?Math.round(c.peso*.8):null;
   const mac=target&&gras?{prot:obj.prot,gras,carb:Math.max(0,Math.round((target-obj.prot*4-gras*9)/4))}:null;
-  return {oggi,c,cor,mant,target,consumo:consumo==null?null:Math.round(consumo),bil,def,mac,sett:{n:val.length,m:val.length?Math.round(mean(val)):null},alPavimento:!(obj.kcal>0)&&mant!=null&&mant-def<obj.min}}
+  return {oggi,c,cor,mant,target,base,att,extra,consumo:consumo==null?null:Math.round(consumo),bil,def,mac,sett:{n:val.length,m:val.length?Math.round(mean(val)):null},alPavimento:!(obj.kcal>0)&&mant!=null&&mant-def<obj.min}}
 function bilDi(x){const q=quadro(x);return x<today()&&diarioOk(x)?q.bil:null}
 function segno(n){return n>0?"+"+fmtN(n):n<0?"−"+fmtN(-n):"0"}
 /* quanto togliere al giorno per rientrare: al massimo 150 kcal al giorno per 7 giorni, il resto si lascia andare */
@@ -771,6 +778,7 @@ function consigli(d,q){
     else o.push(`Sei <b>${fmtN(-r)} kcal sopra il target</b>${q.bil>0?` e in surplus di ${fmtN(q.bil)}`:q.bil<0?", ma ancora in deficit":""}. ${rientro(-r,q)}`)}
   else if(g.kcalIn!=null&&!diarioOk(d))o.push(`Diario sotto ${fmtN(KCAL_MIN_DIARIO)} kcal: se è incompleto non lo conto nella media; se hai mangiato davvero solo questo, è troppo poco.`);
   else if(q.bil!=null&&q.bil>100)o.push(`Surplus di ${fmtN(q.bil)} kcal. ${rientro(q.bil,q)}`);
+  else if(q.bil!=null&&q.bil<-(q.def+200))o.push(`Deficit di <b>${fmtN(-q.bil)} kcal</b>, più dei ${fmtN(q.def)} previsti. Se il diario è completo, il giorno dopo aggiungi circa <b>${fmtN(Math.min(300,Math.round((-q.bil-q.def)/20)*10))} kcal</b>, prima proteine e carboidrati.`);
   else if(q.bil!=null&&g.kcalIn<obj.min)o.push(`Hai mangiato meno del minimo di ${fmtN(obj.min)} kcal: il giorno dopo torna al target, non sotto.`);
   const m=q.sett.m;
   if(q.sett.n>=4){
@@ -809,6 +817,7 @@ function bilancioHTML(d,q){
   return `<section class="tile wide bil ${q.bil>0?"over":""}"><div class="k"><span>Bilancio calorico</span><i>target ${fmtN(q.target)} kcal</i></div>
     <div class="v">${big}</div>${meter(g.kcalIn,q.target)}<p class="s">${sub}</p>
     <p class="s">Mangiate ${g.kcalIn!=null?fmtN(g.kcalIn):"—"} · consumo ${q.oggi?"previsto":"stimato"} ${q.consumo!=null?fmtN(q.consumo):"—"}${q.cor?" (corretto col tuo peso)":""}</p>
+    ${q.att&&q.att.oggi!=null?`<p class="s">Attività: ${fmtN(q.att.oggi)} kcal consumate${q.oggi?" finora":""}, media ${fmtN(q.att.media)}. ${q.extra?`<b>+${fmtN(q.extra)} kcal al target</b>`:"Il target sale quando superi la media"}.</p>`:""}
     <div class="macro">${mr("Proteine",g.prot,obj.prot)}${mr("Carboidrati",g.carb,q.mac&&q.mac.carb)}${mr("Grassi",g.gras,q.mac&&q.mac.gras)}</div></section>`}
 /* testo della giornata da mandare all'assistente nella chat del progetto */
 /* testo per l'assistente: medie, una riga per giorno, sedute con i carichi */
@@ -817,7 +826,7 @@ function testoPeriodo(n){const t=today(),ds=[];for(let i=n-1;i>=0;i--)ds.push(ad
   const pas=ds.filter(d=>d<t),med=(k,f)=>{const a=pas.filter(d=>gday(d)[k]!=null&&(k==="passi"||k==="sonno"||k==="acqua"||diarioOk(d))).map(d=>gday(d)[k]);return a.length?`${f(mean(a))} (${a.length} gg)`:null};
   const m=[["kcal",med("kcalIn",v=>Math.round(v))],["P",med("prot",v=>Math.round(v)+" g")],["C",med("carb",v=>Math.round(v)+" g")],["G",med("gras",v=>Math.round(v)+" g")],["passi",med("passi",v=>Math.round(v))],["sonno",med("sonno",fmtSonno)],["acqua",med("acqua",v=>Math.round(v)+" ml")]].filter(x=>x[1]);
   if(m.length)r.push("Medie senza oggi: "+m.map(x=>x.join(" ")).join(" · "));
-  const q=quadro(t);if(q.target)r.push(`Target app: ${q.target} kcal, proteine ${obj.prot} g, deficit ${q.def}`);
+  const q=quadro(t);if(q.target)r.push(`Target app: ${q.target} kcal${q.extra?` (${q.base} + ${q.extra} di attività)`:""}, proteine ${obj.prot} g, deficit ${q.def}`);
   const fo={};ds.forEach(d=>(gday(d).fonti||[]).forEach(([a,k,v],i)=>{const x=fo[a]=fo[a]||{g:0,u:0,k:0,v:0};x.g++;x.k+=k;x.v+=v;if(!i)x.u++}));
   if(Object.keys(fo).length)r.push("App dei pasti in Salute: "+Object.entries(fo).map(([a,x])=>`${a} ${x.g} gg, media ${Math.round(x.k/x.g)} kcal, ${x.v} voci, usata ${x.u} gg`).join(" · "));
   r.push("");
