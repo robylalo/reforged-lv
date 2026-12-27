@@ -17,3 +17,9 @@ Stessa app impacchettata con Capacitor, in più legge da Connessione Salute pass
 - Firma: keystore PKCS12 (alias `reforged`) fuori dal repo, nei secret `REFORGED_KEYSTORE_B64` (file in base64) e `REFORGED_KEY_PASS`. Stessa chiave per sempre, altrimenti gli aggiornamenti non si installano.
 - In locale: `cd app-android && npm ci && npm run sync`, poi `android/gradlew assembleRelease` (serve Android SDK).
 - I dati dell'app Android sono separati da quelli della PWA: per passare, Salva backup nella PWA e Ripristina nell'app.
+
+## Bilancio calorico
+
+Stime, non misure. Consumo: calorie totali da Salute, oppure Katch-McArdle (peso e massa grassa) più attività; con 3-4 settimane di diario e peso si corregge con l'andamento reale del peso (7700 kcal/kg). Target = consumo medio dei 7 giorni completi meno il deficit scelto (max 500), mai sotto il minimo impostato. I giorni con diario sotto 1000 kcal non entrano nelle medie. Le date verso l'obiettivo di massa grassa sono a massa magra costante.
+
+`SalutePlusPlugin.kt` legge da Connessione Salute quello che `@capgo/capacitor-health` non legge: carboidrati, grassi, calorie totali per giorno, massa magra.

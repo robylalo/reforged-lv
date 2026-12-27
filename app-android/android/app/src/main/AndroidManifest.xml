@@ -38,4 +38,6 @@
     <!-- Permissions -->
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- gli altri permessi di Connessione Salute arrivano dal manifest di @capgo/capacitor-health -->
+    <uses-permission android:name="android.permission.health.READ_LEAN_BODY_MASS" />
 </manifest>

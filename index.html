@@ -158,11 +158,16 @@ table.wk td.ok{color:var(--accent);font-weight:600}
 .ed{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .ed label{display:grid;gap:3px;font-size:12.5px;color:var(--muted)}
 .ed input{height:40px;border:1.5px solid var(--line);border-radius:8px;background:var(--bg);color:var(--fg);font:600 15px var(--body);padding:0 10px;width:100%;font-variant-numeric:tabular-nums}
+.macro{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:4px}
+.macro div{min-width:0}.macro span{display:block;font-size:12px;color:var(--muted)}.macro b{font-size:15px;font-variant-numeric:tabular-nums}.macro small{font-size:11.5px;font-weight:500;color:var(--muted)}
+.macro .meter{margin-top:4px}
+.bil.over .v{color:var(--warn)}
+.cons{margin:0;font-size:14px;line-height:1.45}
 .src{font-size:11px;color:var(--muted);font-weight:500}
 /* Oggi in vetro smerigliato: sfondo di montagna fisso (disegnato per l'app), pannelli semitrasparenti. Solo su Oggi: in palestra le schede restano piene e leggibili. */
 #sfondo{display:none}
 html.vetro{--bg:rgba(10,16,34,.38);--card:rgba(24,33,60,.44);--fg:#fff;--muted:#d3daea;--line:rgba(255,255,255,.24);
-  --accent:#8fe6bd;--accent-soft:rgba(143,230,189,.2);--on-accent:#0c1a18;--bad:#ffb4ac;--orlo:inset 0 1px 0 rgba(255,255,255,.28),0 10px 30px rgba(4,8,22,.28);color-scheme:dark;background:#0f1730}
+  --accent:#8fe6bd;--accent-soft:rgba(143,230,189,.2);--on-accent:#0c1a18;--bad:#ffb4ac;--warn:#ffc98a;--orlo:inset 0 1px 0 rgba(255,255,255,.28),0 10px 30px rgba(4,8,22,.28);color-scheme:dark;background:#0f1730}
 html.vetro body{background:none}
 html.vetro body::before{background:none}
 html.vetro #sfondo{display:block;position:fixed;inset:0;height:100lvh;z-index:-1;background:linear-gradient(rgba(10,16,36,.12),rgba(10,16,36,.3)),url(sfondo-oggi.webp) 50% 40%/cover no-repeat #0f1730}
@@ -636,7 +641,7 @@ jMsg.className="msg";jMsg.textContent="Scheda incorporata ripristinata.";renderS
 /* ---------- oggi: dashboard giornaliera ----------
    Dati per giorno in LS "oggi-giorni": {acqua ml, prot g, kcalIn, sonno min, passi, kcalAll, peso, vita, pasti{nome:{kcal,prot}}, src{campo:"import"|"manuale"}}.
    Sonno, passi, kcal e pasti arrivano a mano o da file CSV/JSON (export di Connessione Salute o di MyFitnessPal). */
-const OBJ0={prot:130,acqua:2500,passi:8000,sonno:420,vita:88};
+const OBJ0={prot:130,acqua:2500,passi:8000,sonno:420,vita:88,def:300,min:1650,bfHi:18,bfLo:16};
 let giorni=LS.get("oggi-giorni",{});
 let obj=Object.assign({},OBJ0,LS.get("oggi-obiettivi",{}));
 let oggiDay=null;
@@ -644,6 +649,8 @@ const FIELDS=[
   {k:"prot",l:"Proteine",u:"g",step:"1"},{k:"acqua",l:"Acqua",u:"ml",step:"50"},
   {k:"sonno",l:"Sonno",u:"h",step:"0.25"},{k:"passi",l:"Passi",u:"",step:"1"},
   {k:"kcalAll",l:"Kcal bruciate allenamento",u:"kcal",step:"1"},{k:"kcalIn",l:"Kcal mangiate",u:"kcal",step:"1"},
+  {k:"carb",l:"Carboidrati",u:"g",step:"1"},{k:"gras",l:"Grassi",u:"g",step:"1"},{k:"kcalOut",l:"Kcal consumate totali",u:"kcal",step:"1"},
+  {k:"bf",l:"Massa grassa",u:"%",step:"0.1"},{k:"musc",l:"Massa muscolare",u:"kg",step:"0.1"},{k:"magra",l:"Massa magra",u:"kg",step:"0.1"},
   {k:"peso",l:"Peso",u:"kg",step:"0.1"},{k:"vita",l:"Vita",u:"cm",step:"0.5"}];
 function saveGiorni(){LS.set("oggi-giorni",giorni)}
 function gday(d){return giorni[d]||{}}
@@ -657,10 +664,119 @@ function hit(d,k){const v=gday(d)[k];return v!=null&&v>=obj[k]}
 function streak(k){let d=today();if(!hit(d,k))d=addDays(d,-1);let n=0;while(hit(d,k)&&n<3650){n++;d=addDays(d,-1)}return n}
 function meter(v,t){return `<div class="meter"><i style="width:${Math.min(100,Math.round(100*(v||0)/t))}%"></i></div>`}
 
+/* ---------- bilancio calorico e percorso ----------
+   Stime, non misure: consumo da Salute (calorie totali) o da formula di Katch-McArdle (peso e massa grassa) più attività;
+   se ci sono 3-4 settimane di diario e peso, il consumo si corregge con l'andamento reale del peso (7700 kcal per kg). */
+const KCAL_KG=7700,KCAL_MIN_DIARIO=1000;
+const mean=a=>a.reduce((x,y)=>x+y,0)/a.length;
+const median=a=>{const s=a.slice().sort((x,y)=>x-y),m=s.length>>1;return s.length%2?s[m]:(s[m-1]+s[m])/2};
+function serie(k,end,n){const o=[];for(let i=n-1;i>=0;i--){const d=addDays(end,-i),v=gday(d)[k];if(v!=null)o.push({d,i:n-1-i,v})}return o}
+function recente(k,d,n,f){const s=serie(k,d,n);if(s.length)return f(s.map(x=>x.v));const l=lastVal(k,d);return l&&l.d>=addDays(d,-60)?l.v:null}
+function corpo(d){const peso=recente("peso",d,7,mean),bf=recente("bf",d,14,median);
+  if(peso==null||bf==null||bf<=3||bf>=60)return null;const magra=peso*(1-bf/100);return {peso,bf,magra,grasso:peso-magra,bmr:370+21.6*magra}}
+function consumoGrezzo(d){const g=gday(d),c=corpo(d);
+  if(g.kcalOut!=null&&(!c||(g.kcalOut>=c.bmr*1.05&&g.kcalOut<=c.bmr*2.8)))return g.kcalOut;
+  if(!c)return null;
+  if(g.kcalAtt!=null)return (c.bmr+g.kcalAtt)/.9;
+  if(g.passi==null&&g.kcalAll==null)return null;
+  return c.bmr*1.2+(g.passi||0)*.035*c.peso/80+(g.kcalAll||0)}
+function diarioOk(d){const v=gday(d).kcalIn;return v!=null&&v>=KCAL_MIN_DIARIO}
+function correzione(){for(const n of [28,21]){const y=addDays(today(),-1),w=serie("peso",y,n);
+    if(w.length<8||w[w.length-1].i-w[0].i<n-7)continue;
+    const ds=[];for(let i=0;i<n;i++){const d=addDays(y,-i);if(diarioOk(d)&&consumoGrezzo(d)!=null)ds.push(d)}
+    if(ds.length<n*.8)continue;
+    const mx=mean(w.map(x=>x.i)),my=mean(w.map(x=>x.v));const sl=w.reduce((a,x)=>a+(x.i-mx)*(x.v-my),0)/w.reduce((a,x)=>a+(x.i-mx)**2,0);
+    const reale=mean(ds.map(d=>gday(d).kcalIn))-sl*KCAL_KG;
+    return {n,slope:sl,v:Math.max(-600,Math.min(600,reale-mean(ds.map(consumoGrezzo))))}}
+  return null}
+function quadro(d){
+  const t=today(),oggi=d===t,cor=correzione(),cv=cor?cor.v:0,c=corpo(d),g=gday(d);
+  const cons=x=>{const v=consumoGrezzo(x);return v==null?null:v+cv};
+  const fine=oggi?addDays(d,-1):d;const sett=[];for(let i=6;i>=0;i--)sett.push(addDays(fine,-i));
+  const cs=sett.map(cons).filter(v=>v!=null);
+  const medio=cs.length>=3?mean(cs):null;
+  const mant=medio!=null?medio:(c?c.bmr*1.5+cv:(oggi?null:cons(d)));
+  const def=Math.max(0,Math.min(500,obj.def));
+  const target=mant==null?null:Math.round(Math.max(obj.min,mant-def)/10)*10;
+  const consumo=oggi?mant:cons(d);
+  const bil=g.kcalIn!=null&&consumo!=null?Math.round(g.kcalIn-consumo):null;
+  const val=sett.filter(x=>diarioOk(x)&&cons(x)!=null).map(x=>gday(x).kcalIn-cons(x));
+  const gras=c?Math.round(c.peso*.8):null;
+  const mac=target&&gras?{prot:obj.prot,gras,carb:Math.max(0,Math.round((target-obj.prot*4-gras*9)/4))}:null;
+  return {oggi,c,cor,mant,target,consumo:consumo==null?null:Math.round(consumo),bil,def,mac,sett:{n:val.length,m:val.length?Math.round(mean(val)):null},alPavimento:mant!=null&&mant-def<obj.min}}
+function bilDi(x){const q=quadro(x);return x<today()&&diarioOk(x)?q.bil:null}
+function segno(n){return n>0?"+"+fmtN(n):n<0?"−"+fmtN(-n):"0"}
+/* quanto togliere al giorno per rientrare: al massimo 150 kcal al giorno per 7 giorni, il resto si lascia andare */
+function rientro(v,q){if(q.sett.n>=4&&q.sett.m<=-q.def)return "La settimana è comunque in deficit: non serve recuperare, domani torna al target.";
+  if(q.alPavimento)return "Non saltare i pasti: sei già vicino al minimo, compensa camminando di più.";
+  const n=Math.min(7,Math.ceil(v/150)),k=Math.min(150,Math.round(v/n/10)*10);
+  return `Non saltare i pasti: per rientrare bastano circa ${fmtN(k)} kcal in meno al giorno per ${n} ${n===1?"giorno":"giorni"}, senza scendere sotto ${fmtN(obj.min)}.`}
+function consigli(d,q){
+  const g=gday(d),o=[],passi=k=>fmtN(Math.round(k/35*2)/2*1000);
+  if(q.target==null)return o;
+  if(q.oggi){const r=q.target-(g.kcalIn||0),p=Math.round(obj.prot-(g.prot||0));
+    if(g.kcalIn==null)o.push(`Oggi punta a circa <b>${fmtN(q.target)} kcal</b>${q.mac?`: ${q.mac.prot} g di proteine, ${q.mac.carb} g di carboidrati, ${q.mac.gras} g di grassi`:""}.`);
+    else if(r>50)o.push(`Ti restano <b>${fmtN(r)} kcal</b>${p>0?` e <b>${p} g di proteine</b>: parti da quelle`:", le proteine ci sono già"}.`);
+    else if(r>=-100)o.push("Sei al target: per oggi basta così"+(p>10?`, ma mancano ${p} g di proteine`:"")+".");
+    else o.push(`Sei <b>${fmtN(-r)} kcal sopra il target</b>${q.bil>0?` e in surplus di ${fmtN(q.bil)}`:q.bil<0?", ma ancora in deficit":""}. ${rientro(-r,q)}`)}
+  else if(g.kcalIn!=null&&!diarioOk(d))o.push(`Diario sotto ${fmtN(KCAL_MIN_DIARIO)} kcal: se è incompleto non lo conto nella media; se hai mangiato davvero solo questo, è troppo poco.`);
+  else if(q.bil!=null&&q.bil>100)o.push(`Surplus di ${fmtN(q.bil)} kcal. ${rientro(q.bil,q)}`);
+  else if(q.bil!=null&&g.kcalIn<obj.min)o.push(`Hai mangiato meno del minimo di ${fmtN(obj.min)} kcal: il giorno dopo torna al target, non sotto.`);
+  const m=q.sett.m;
+  if(q.sett.n>=4){
+    if(m<-500)o.push(`Media settimana <b>${segno(m)} kcal</b>: deficit troppo alto per costruire muscolo. Aggiungi circa <b>${fmtN(Math.round((-m-q.def)/10)*10)} kcal al giorno</b>, prima proteine e carboidrati intorno all'allenamento.`);
+    else if(m>100)o.push(`Media settimana <b>${segno(m)} kcal</b>: sei in surplus. Per tornare a −${q.def} servono circa ${fmtN(Math.round((m+q.def)/10)*10)} kcal al giorno in meno, oppure una parte con più passi (${passi(100)} passi valgono circa 100 kcal).`);
+    else if(m>-Math.max(100,q.def-150)&&q.def>=100)o.push(`Media settimana <b>${segno(m)} kcal</b>: quasi in pari. Per scendere di grasso ${q.alPavimento?"aggiungi passi":`togli circa ${fmtN(Math.round((m+q.def)/10)*10)} kcal al giorno o aggiungi passi`} (${passi(100)} valgono circa 100 kcal).`);
+    else o.push(`Media settimana <b>${segno(m)} kcal</b>: ritmo giusto.`)}
+  else o.push(`Per la media settimanale servono almeno 4 giorni completi di diario (ora ${q.sett.n}).`);
+  if(q.alPavimento)o.push(`Il target è fermo al minimo di ${fmtN(obj.min)} kcal: per aumentare il deficit muoviti di più, non mangiare meno.`);
+  return o}
+function percorso(d,q){
+  const c=q.c;if(!c)return null;const hi=Math.max(obj.bfHi,obj.bfLo),lo=Math.min(obj.bfHi,obj.bfLo);
+  const usa=q.sett.n>=4&&q.sett.m<=-100?Math.min(500,-q.sett.m):null,pace=usa||q.def;
+  const tappa=b=>{const w=c.magra/(1-b/100),kg=c.peso-w,sett=pace>0?Math.ceil(kg*KCAL_KG/pace/7):null;return {b,w,kg,sett}};
+  const fmtQ=n=>{const [y,m,dd]=today().split("-").map(Number);const x=new Date(y,m-1,dd+n*7);return MESI[x.getMonth()]+" "+x.getFullYear()};
+  /* andamento: media delle prime e ultime misure in 8 settimane, minimo 3 settimane di distanza */
+  const tr=k=>{const s=serie(k,d,56);if(s.length<4||s[s.length-1].i-s[0].i<21)return null;const n=Math.min(5,s.length>>1);
+    return {v:mean(s.slice(-n).map(x=>x.v))-mean(s.slice(0,n).map(x=>x.v)),w:Math.round((s[s.length-1].i-s[0].i)/7)}};
+  const trBf=tr("bf"),trP=tr("peso"),trV=tr("vita"),trM=tr("musc")||tr("magra");
+  const f1=n=>(n>0?"+":n<0?"−":"")+Math.abs(n).toFixed(1).replace(".",",");
+  let v=null;
+  if(trM&&trM.v<-.7&&trP&&trP.v<0)v="La massa magra scende insieme al peso: riduci il deficit di 100-150 kcal e tieni alte proteine e carichi.";
+  else if(trV&&trV.v<=-1&&trP&&Math.abs(trP.v)<1)v="Vita in calo a peso fermo: è ricomposizione, continua così.";
+  else if(trP&&trP.v<=-.5)v="Il peso scende"+(trM?" e la massa magra tiene":"")+": sei sulla strada giusta.";
+  else if(trP&&Math.abs(trP.v)<.5&&(!trV||trV.v>-1)&&(!trBf||trBf.v>-.5))v="Peso fermo da settimane: conta più del diario. "+(q.alPavimento?"Aggiungi circa 3000 passi al giorno":"Togli 100-150 kcal al giorno oppure aggiungi circa 3000 passi")+", e ricontrolla tra 2 settimane.";
+  return {hi:tappa(hi),lo:tappa(lo),pace,usa,fmtQ,f1,trBf,trP,trV,trM,v}}
+function bilancioHTML(d,q){
+  const g=gday(d);
+  if(q.target==null)return `<section class="tile wide"><div class="k"><span>Bilancio calorico</span></div><p class="s">Inserisci <b>peso</b> e <b>massa grassa</b> qui sotto (o collega la bilancia tramite Salute) per vedere deficit, surplus e target.</p></section>`;
+  let big,sub;const r=q.target-(g.kcalIn||0);
+  if(q.oggi){big=r>=0?`${fmtN(r)}<small>kcal da mangiare</small>`:`${fmtN(-r)}<small>kcal sopra il target</small>`;
+    sub=g.kcalIn==null?"Nessun pasto registrato oggi.":`Se ti fermi qui chiudi in <b>${q.bil>0?"surplus":"deficit"} di ${fmtN(Math.abs(q.bil))} kcal</b>.`}
+  else if(q.bil==null){big="—";sub="Mancano i pasti o il consumo di questo giorno."}
+  else{big=`${fmtN(Math.abs(q.bil))}<small>kcal di ${q.bil>0?"surplus":"deficit"}</small>`;sub=diarioOk(d)?(q.bil>0?"Hai mangiato più di quanto hai consumato.":q.bil<-500?"Deficit alto: troppo per costruire muscolo.":"Hai mangiato meno di quanto hai consumato."):"Diario forse incompleto."}
+  const mr=(l,v,t)=>`<div><span>${l}</span><b>${v!=null?fmtN(v):"—"}<small>${t!=null?" / "+t:""} g</small></b>${meter(v,t||1)}</div>`;
+  return `<section class="tile wide bil ${q.bil>0?"over":""}"><div class="k"><span>Bilancio calorico</span><i>target ${fmtN(q.target)} kcal</i></div>
+    <div class="v">${big}</div>${meter(g.kcalIn,q.target)}<p class="s">${sub}</p>
+    <p class="s">Mangiate ${g.kcalIn!=null?fmtN(g.kcalIn):"—"} · consumo ${q.oggi?"previsto":"stimato"} ${q.consumo!=null?fmtN(q.consumo):"—"}${q.cor?" (corretto col tuo peso)":""}</p>
+    <div class="macro">${mr("Proteine",g.prot,obj.prot)}${mr("Carboidrati",g.carb,q.mac&&q.mac.carb)}${mr("Grassi",g.gras,q.mac&&q.mac.gras)}</div></section>`}
+function percorsoHTML(d,q){
+  const p=percorso(d,q),t=`<h2>Verso il ${Math.min(obj.bfHi,obj.bfLo)}-${Math.max(obj.bfHi,obj.bfLo)}% di grasso</h2>`;
+  if(!p)return `<section class="panel">${t}<p class="small">Servono peso e massa grassa degli ultimi 60 giorni.</p></section>`;
+  const k=n=>n.toFixed(1).replace(".",","),c=q.c;
+  const riga=x=>`<li><span>${x.b}%</span><span>${x.kg<=0?"raggiunto":`${k(x.w)} kg · −${k(x.kg)} kg di grasso${x.sett?` · circa ${p.fmtQ(x.sett)}`:""}`}</span></li>`;
+  const tr=[["grasso",p.trBf,"punti"],["peso",p.trP,"kg"],["muscolo o magra",p.trM,"kg"],["vita",p.trV,"cm"]].filter(x=>x[1]);
+  return `<section class="panel">${t}<p class="small">Ora: <b>${k(c.bf)}%</b> su ${k(c.peso)} kg, cioè ${k(c.grasso)} kg di grasso e ${k(c.magra)} kg di massa magra.</p>
+    <ul class="meals">${riga(p.hi)}${riga(p.lo)}</ul>
+    <p class="small">Date ${p.usa?`al ritmo dell'ultima settimana (−${fmtN(p.usa)} kcal al giorno)`:`con il deficit previsto (−${fmtN(p.pace)} kcal al giorno)`}, a massa magra costante. Se cresci di muscolo ci arrivi pesando di più.</p>
+    ${tr.length?`<ul class="meals">${tr.map(([l,x,u])=>`<li><span>${l}, ${x.w} settimane</span><span>${p.f1(x.v)} ${u}</span></li>`).join("")}</ul>`:`<p class="small">L'andamento compare dopo 3 settimane di misure.</p>`}
+    ${p.v?`<p class="cons"><b>Prossima mossa.</b> ${p.v}</p>`:""}
+    <p class="small">La bilancia a impedenza può sbagliare di 3-5 punti: guarda la tendenza e la vita, non il singolo giorno.</p></section>`}
+
 function renderOggi(){
   const d=oggiDay||today();const g=gday(d);const isT=d===today();
   const P=presenze();const mon=isoOf(monday(new Date()));
-  const sed=sedute.filter(s=>s.data===d);
+  const sed=sedute.filter(s=>s.data===d);const q=quadro(d),cons=consigli(d,q);
   const val=(k,fmt,unit)=>g[k]!=null?`<div class="v">${fmt?fmt(g[k]):fmtN(g[k])}${unit?`<small>${unit}</small>`:""}</div>`:`<div class="v na">—</div>`;
   const srcT=k=>{const x=g.src&&g.src[k];return x==="import"?` <span class="src">importato</span>`:x==="salute"?` <span class="src">da Salute</span>`:""};
   const prevW=lastVal("peso",d), prevV=lastVal("vita",d);
@@ -676,6 +792,7 @@ function renderOggi(){
       <div><b>${streak("acqua")}</b>giorni di fila acqua ≥ ${(obj.acqua/1000).toLocaleString("it-IT")} L</div>
       <div><b>${P.filter(x=>x>=mon).length}</b>allenamenti questa settimana</div></section>
     <div class="tiles">
+      ${bilancioHTML(d,q)}
       <section class="tile wide ${hit(d,"prot")?"ok":""}"><div class="k"><span>Proteine${srcT("prot")}</span><i>obiettivo ${obj.prot} g</i></div>
         ${val("prot",null,"g")}${meter(g.prot,obj.prot)}
         <div class="qa"><button type="button" data-add="prot:10">+10 g</button><button type="button" data-add="prot:25">+25 g</button><button type="button" data-add="prot:30">+30 g</button><button type="button" data-add="prot:-10">−10</button></div></section>
@@ -685,27 +802,31 @@ function renderOggi(){
       <section class="tile ${hit(d,"sonno")?"ok":""}"><div class="k"><span>Sonno${srcT("sonno")}</span></div>${val("sonno",fmtSonno)}${meter(g.sonno,obj.sonno)}<p class="s">obiettivo ${fmtSonno(obj.sonno)}</p></section>
       <section class="tile ${hit(d,"passi")?"ok":""}"><div class="k"><span>Passi${srcT("passi")}</span></div>${val("passi")}${meter(g.passi,obj.passi)}<p class="s">obiettivo ${fmtN(obj.passi)}</p></section>
       <section class="tile"><div class="k"><span>Allenamento${srcT("kcalAll")}</span></div>${val("kcalAll",null,"kcal")}<p class="s">calorie bruciate${g.kcalAtt!=null?` · attive giornata ${fmtN(g.kcalAtt)}`:""}</p></section>
-      <section class="tile"><div class="k"><span>Mangiate${srcT("kcalIn")}</span></div>${val("kcalIn",null,"kcal")}<p class="s">${g.kcalIn!=null&&g.kcalAll!=null?"netto "+fmtN(g.kcalIn-g.kcalAll)+" kcal":"calorie dei pasti"}</p></section>
+      <section class="tile"><div class="k"><span>Mangiate${srcT("kcalIn")}</span></div>${val("kcalIn",null,"kcal")}<p class="s">${q.target?"target "+fmtN(q.target):"calorie dei pasti"}</p></section>
       <section class="tile"><div class="k"><span>Peso${srcT("peso")}</span></div>${val("peso",v=>v.toLocaleString("it-IT",{maximumFractionDigits:1}),"kg")}${diff(g.peso,prevW,"kg")}</section>
       <section class="tile ${g.vita!=null&&g.vita<=obj.vita?"ok":""}"><div class="k"><span>Vita${srcT("vita")}</span><i>obiettivo ${obj.vita}</i></div>${val("vita",v=>v.toLocaleString("it-IT",{maximumFractionDigits:1}),"cm")}${diff(g.vita,prevV,"cm")}</section>
+      <section class="tile"><div class="k"><span>Grasso${srcT("bf")}</span><i>${obj.bfLo}-${obj.bfHi}%</i></div>${val("bf",v=>v.toLocaleString("it-IT",{maximumFractionDigits:1}),"%")}${diff(g.bf,lastVal("bf",d),"%")}</section>
+      <section class="tile"><div class="k"><span>${g.musc!=null||g.magra==null?"Muscolo":"Massa magra"}${srcT(g.musc!=null?"musc":"magra")}</span></div>${val(g.musc!=null||g.magra==null?"musc":"magra",v=>v.toLocaleString("it-IT",{maximumFractionDigits:1}),"kg")}${g.musc!=null||g.magra==null?diff(g.musc,lastVal("musc",d),"kg"):diff(g.magra,lastVal("magra",d),"kg")}</section>
       ${pasti.length?`<section class="tile wide"><div class="k">Pasti<i>da import</i></div><ul class="meals">${pasti.map(([n,p])=>`<li><span>${esc(n)}</span><span>${fmtN(p.kcal||0)} kcal · ${fmtN(p.prot||0)} g prot</span></li>`).join("")}</ul></section>`:""}
     </div>
+    ${cons.length?`<section class="panel"><h2>Come riequilibrare</h2>${cons.map(x=>`<p class="cons">${x}</p>`).join("")}</section>`:""}
+    ${percorsoHTML(d,q)}
     <section class="panel"><h2>Inserisci o correggi</h2>
       <form class="ed" id="oForm">${FIELDS.map(f=>`<label>${f.l}${f.u?" ("+f.u+")":""}<input type="number" inputmode="decimal" step="${f.step}" min="0" name="${f.k}" value="${g[f.k]!=null?(f.k==="sonno"?+(g[f.k]/60).toFixed(2):g[f.k]):""}"></label>`).join("")}
         <button class="btn" type="submit" style="grid-column:1/-1">Salva ${isT?"oggi":fmtDate(d)}</button></form>
       <p class="msg" id="oMsg" aria-live="polite"></p></section>
     ${CAP?`<section class="panel"><h2>Connessione Salute</h2>
-      <p class="small">${LS.get("hc-on",false)?`Collegata. Si aggiorna da sola quando apri l'app${LS.get("hc-ultimo",0)?" · ultima lettura "+new Date(LS.get("hc-ultimo",0)).toLocaleString("it-IT",{day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"}):""}.`:"Legge passi, sonno, calorie degli allenamenti, peso e i pasti che MyFitnessPal scrive in Salute (calorie, proteine, acqua)."}</p>
+      <p class="small">${LS.get("hc-on",false)?`Collegata. Si aggiorna da sola quando apri l'app${LS.get("hc-ultimo",0)?" · ultima lettura "+new Date(LS.get("hc-ultimo",0)).toLocaleString("it-IT",{day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"}):""}.`:"Legge passi, sonno, calorie consumate, peso e massa grassa della bilancia, e i pasti con le macro che MyFitnessPal scrive in Salute."}</p>
       <div class="btns"><button class="btn" type="button" id="hcGo">${LS.get("hc-on",false)?"Aggiorna ora":"Collega"}</button><button class="btn ghost" type="button" id="hcSet">Permessi</button></div>
       <p class="msg" id="hcMsg" aria-live="polite"></p></section>`:""}
     ${CAP?`<details class="panel"><summary class="small">Importa da file (CSV/JSON)</summary>`:`<section class="panel"><h2>Importa da Salute o MyFitnessPal</h2>`}
-      <p class="small">Scegli uno o più file CSV o JSON: export di Connessione Salute (passi, sonno, calorie attive, peso, nutrizione, acqua) o di MyFitnessPal (pasti). I valori dei giorni presenti nel file sostituiscono quelli salvati.</p>
+      <p class="small">Scegli uno o più file CSV o JSON: export di Connessione Salute (passi, sonno, calorie attive, peso, nutrizione, acqua), di MyFitnessPal (pasti e macro) o della bilancia Withings (weight.csv: peso, grasso, muscolo). I valori dei giorni presenti nel file sostituiscono quelli salvati.</p>
       <label class="btn" for="fImp" style="display:flex;align-items:center;justify-content:center">Importa file</label>
       <input type="file" id="fImp" accept=".csv,.json,.txt,text/csv,application/json" multiple hidden>
       <p class="msg" id="iMsg" aria-live="polite"></p>${CAP?"</details>":`<p class="small">Nell'app Android di ReForged la lettura da Connessione Salute è automatica.</p></section>`}
     <section class="panel"><h2>Ultimi 7 giorni</h2>
-      <table class="wk"><thead><tr><th>Giorno</th><th>Sonno</th><th>Passi</th><th>Prot</th><th>Acqua</th><th>Kcal</th></tr></thead><tbody>
-      ${week.map(x=>{const y=gday(x);return `<tr><td>${fmtDate(x)}</td><td class="${hit(x,"sonno")?"ok":""}">${y.sonno!=null?fmtSonno(y.sonno):"—"}</td><td class="${hit(x,"passi")?"ok":""}">${y.passi!=null?fmtN(y.passi):"—"}</td><td class="${hit(x,"prot")?"ok":""}">${y.prot!=null?fmtN(y.prot):"—"}</td><td class="${hit(x,"acqua")?"ok":""}">${y.acqua!=null?(y.acqua/1000).toLocaleString("it-IT",{maximumFractionDigits:1}):"—"}</td><td>${y.kcalIn!=null?fmtN(y.kcalIn):"—"}</td></tr>`}).join("")}
+      <table class="wk"><thead><tr><th>Giorno</th><th>Sonno</th><th>Passi</th><th>Prot</th><th>Kcal</th><th>Bil.</th></tr></thead><tbody>
+      ${week.map(x=>{const y=gday(x);return `<tr><td>${fmtDate(x)}</td><td class="${hit(x,"sonno")?"ok":""}">${y.sonno!=null?fmtSonno(y.sonno):"—"}</td><td class="${hit(x,"passi")?"ok":""}">${y.passi!=null?fmtN(y.passi):"—"}</td><td class="${hit(x,"prot")?"ok":""}">${y.prot!=null?fmtN(y.prot):"—"}</td><td>${y.kcalIn!=null?fmtN(y.kcalIn):"—"}</td><td>${(b=>b==null?"—":segno(b))(bilDi(x))}</td></tr>`}).join("")}
       </tbody></table></section>
     <details class="panel"><summary class="small">Obiettivi</summary>
       <form class="ed" id="gForm" style="margin-top:10px">
@@ -714,6 +835,10 @@ function renderOggi(){
         <label>Passi<input type="number" name="passi" value="${obj.passi}" min="0" step="500"></label>
         <label>Sonno (h)<input type="number" name="sonno" value="${obj.sonno/60}" min="0" step="0.25"></label>
         <label>Vita (cm)<input type="number" name="vita" value="${obj.vita}" min="0" step="0.5"></label>
+        <label>Deficit al giorno (kcal, max 500)<input type="number" name="def" value="${obj.def}" min="0" max="500" step="10"></label>
+        <label>Minimo da mangiare (kcal)<input type="number" name="min" value="${obj.min}" min="1200" step="10"></label>
+        <label>Grasso, prima tappa (%)<input type="number" name="bfHi" value="${obj.bfHi}" min="8" max="40" step="0.5"></label>
+        <label>Grasso, traguardo (%)<input type="number" name="bfLo" value="${obj.bfLo}" min="8" max="40" step="0.5"></label>
         <button class="btn ghost" type="submit" style="align-self:end">Salva obiettivi</button></form></details>
   </div>`;
   const keep=()=>{const y=window.scrollY;renderOggi();window.scrollTo(0,y)};
@@ -726,12 +851,13 @@ function renderOggi(){
       if(v!==(cur==null?null:cur)&&!(f.k==="sonno"&&cur!=null&&v!=null&&Math.abs(v-cur)<1))setField(d,f.k,v,"manuale")});
     saveGiorni();keep();const m=document.getElementById("oMsg");m.className="msg";m.textContent="Salvato."};
   document.getElementById("gForm").onsubmit=ev=>{ev.preventDefault();const fd=new FormData(ev.target);
-    ["prot","acqua","passi","vita"].forEach(k=>{const v=+String(fd.get(k)).replace(",",".");if(v>0)obj[k]=v});
+    ["prot","acqua","passi","vita","min","bfHi","bfLo"].forEach(k=>{const v=+String(fd.get(k)).replace(",",".");if(v>0)obj[k]=v});
+    const df=String(fd.get("def")).trim();if(df!==""&&+df>=0)obj.def=Math.min(500,+df);
     const s=+String(fd.get("sonno")).replace(",",".");if(s>0)obj.sonno=Math.round(s*60);
     LS.set("oggi-obiettivi",obj);keep()};
   const hcGo=document.getElementById("hcGo");
   if(hcGo){hcGo.onclick=async()=>{const m=document.getElementById("hcMsg");hcGo.disabled=true;m.className="msg";m.textContent="Lettura da Connessione Salute…";
-      try{const first=!LS.get("hc-on",false);const r=await hcSync(first?30:7,true);keep();const m2=document.getElementById("hcMsg");m2.className="msg";m2.textContent=`Aggiornati ${r.n} giorni.`}
+      try{const first=!LS.get("hc-on",false);const r=await hcSync(first?30:7,first);keep();const m2=document.getElementById("hcMsg");m2.className="msg";m2.textContent=`Aggiornati ${r.n} giorni.`}
       catch(e){m.className="msg err";m.textContent=String(e&&e.message||e);hcGo.disabled=false}};
     document.getElementById("hcSet").onclick=()=>Health.openHealthConnectSettings().catch(()=>{})}
   document.getElementById("fImp").onchange=async ev=>{const fs=[...ev.target.files];if(!fs.length)return;const m=document.getElementById("iMsg");
@@ -790,9 +916,14 @@ function roleOf(h){const n=normH(splitCamel(h)),w=n.split(" ");const has=re=>re.
   if(has(/\b(source|origin|app|package|fonte|device|dispositivo)\b/))return "source";
   if(has(/\b(meal|pasto)\b/))return "meal";
   if(has(/protein|proteine/))return "prot";
+  if(has(/^(net )?(carb|carbs|carbohydrates?|carboidrati)( g)?$/))return "carb";
+  if(has(/^(total )?(fat|fats|grassi)( totali)?( g)?$/))return "gras";
+  if(has(/fat mass|massa grassa|body fat|grasso corporeo/))return has(/kg|lb/)&&!/%/.test(h)?"grassoKg":"bf";
+  if(has(/muscle|muscol/))return "musc";
+  if(has(/lean|massa magra/))return "magra";
   if(has(/step|passi/))return "passi";
   if(has(/sleep|sonno/))return has(/stage|fase|score|punteggio/)?null:"sonno";
-  if(has(/(^| )(hydration|water|acqua|idratazione)\b/))return "acqua";
+  if(has(/(^| )(hydration|water|acqua|idratazione)\b/))return has(/\bkg\b/)?null:"acqua";
   if(has(/weight|peso/)&&!has(/body fat|grasso/))return "peso";
   if(has(/waist|circonferenza vita/)||w.includes("vita"))return "vita";
   if(has(/cal|energ|kcal|\bkj\b/)){if(has(/total|basal|bmr|totali/))return "kcalTot";if(has(/active|attiv|burn|brucia|exercise|allenament|workout/))return "kcalAll";return "kcal"}
@@ -830,6 +961,7 @@ function importText(text,name){
       continue}
     if(isFood){let kc=parseNum(r[roles.kcal]);if(kj(roles.kcal))kc/=4.184;const pr=parseNum(r[roles.prot]);
       put(day,"kcalIn",kc,"","sum");put(day,"prot",pr,"","sum");
+      if(roles.carb)put(day,"carb",parseNum(r[roles.carb]),"","sum");if(roles.gras)put(day,"gras",parseNum(r[roles.gras]),"","sum");
       if(roles.meal&&day){const a=agg[day]=agg[day]||{};const ps=a.pasti=a.pasti||{};const mn=r[roles.meal]||"Altro";const p=ps[mn]=ps[mn]||{kcal:0,prot:0};p.kcal+=isNaN(kc)?0:kc;p.prot+=isNaN(pr)?0:pr}
       if(roles.acqua){let v=parseNum(r[roles.acqua]);if(v<20)v*=1000;put(day,"acqua",v,"","sum")}
       continue}
@@ -840,6 +972,8 @@ function importText(text,name){
     else if(roles.kcal&&fileKind==="kcalAll"){let v=parseNum(r[roles.kcal]);if(kj(roles.kcal))v/=4.184;put(day,"kcalAll",v,src,"sum")}
     if(roles.acqua){let v=parseNum(r[roles.acqua]);if(v<20)v*=1000;put(day,"acqua",v,src,"sum")}
     if(roles.peso){let v=parseNum(r[roles.peso]);if(/lb|pound/i.test(roles.peso))v*=0.4536;put(day,"peso",v,src,"last")}
+    ["bf","musc","magra"].forEach(k=>{if(roles[k])put(day,k,parseNum(r[roles[k]]),src,"last")});
+    if(roles.grassoKg&&roles.peso){const w=parseNum(r[roles.peso]),f=parseNum(r[roles.grassoKg]);if(w>0&&f>0)put(day,"bf",100*f/w,src,"last")}
     if(roles.vita)put(day,"vita",parseNum(r[roles.vita]),src,"last");
     if(roles.value&&!roles.type&&fileKind&&fileKind!=="sonno"){const v=parseNum(r[roles.value]);
       if(fileKind==="passi"&&!roles.passi)put(day,"passi",v,src,"sum");
@@ -852,7 +986,7 @@ function importText(text,name){
   for(const [d,a] of Object.entries(agg)){days[d]={};
     for(const [k,b] of Object.entries(a)){if(k==="pasti"){days[d].pasti=Object.fromEntries(Object.entries(b).map(([n,p])=>[n,{kcal:Math.round(p.kcal),prot:Math.round(p.prot)}]));continue}
       const vs=Object.values(b.by);let v=Math.max(...vs);
-      v=k==="peso"||k==="vita"?Math.round(v*10)/10:Math.round(v);days[d][k]=v}}
+      v=["peso","vita","bf","musc","magra"].includes(k)?Math.round(v*10)/10:Math.round(v);days[d][k]=v}}
   return {days,found,cols:head}}
 function mergeDays(days){for(const [d,v] of Object.entries(days)){if(!/^\d{4}-\d{2}-\d{2}$/.test(d))continue;
   FIELDS.forEach(f=>{if(v[f.k]!=null)setField(d,f.k,+v[f.k],"import")});if(v.pasti)giorni[d].pasti=v.pasti}}
@@ -861,13 +995,14 @@ function mergeDays(days){for(const [d,v] of Object.entries(days)){if(!/^\d{4}-\d
    Nell'APK (Capacitor) c'è window.Capacitor; nella PWA no, e tutto questo resta spento. */
 const CAP=window.Capacitor&&window.Capacitor.isNativePlatform&&window.Capacitor.isNativePlatform()?window.Capacitor:null;
 const NP=name=>CAP&&CAP.registerPlugin?(CAP.Plugins&&CAP.Plugins[name])||CAP.registerPlugin(name):null;
-const Health=NP("Health"),ShareP=NP("Share"),FS=NP("Filesystem");
-const HC_READ=["steps","sleep","calories","dietaryWater","dietaryEnergyConsumed","dietaryProtein","weight","workouts"];
+const Health=NP("Health"),ShareP=NP("Share"),FS=NP("Filesystem"),SaluteP=NP("SalutePlus");
+const HC_READ=["steps","sleep","calories","dietaryWater","dietaryEnergyConsumed","dietaryProtein","weight","bodyFat","totalCalories","workouts"];
 function localMidnight(iso){const [y,m,d]=iso.split("-").map(Number);return new Date(y,m-1,d)}
 async function hcSync(nDays,ask){
   if(!Health)throw new Error("Funziona solo nell'app Android.");
   const av=await Health.isAvailable();if(!av||!av.available)throw new Error("Connessione Salute non disponibile su questo telefono"+(av&&av.reason?" ("+av.reason+")":"")+".");
-  const st=ask?await Health.requestAuthorization({read:HC_READ}):await Health.checkAuthorization({read:HC_READ});
+  if(ask&&SaluteP){try{await SaluteP.authorize()}catch(e){}}
+  const st=ask&&!SaluteP?await Health.requestAuthorization({read:HC_READ}):await Health.checkAuthorization({read:HC_READ});
   const ok=new Set((st&&st.readAuthorized)||[]);
   if(!ok.size){LS.set("hc-on",false);throw new Error("Nessun permesso concesso: apri Connessione Salute e consenti a ReForged di leggere i dati.")}
   LS.set("hc-on",true);
@@ -887,7 +1022,12 @@ async function hcSync(nDays,ask){
       by[d]=by[d]||{};by[d][src]=(by[d][src]||0)+min});
     Object.entries(by).forEach(([d,m])=>at(d,"sonno",Math.round(Math.max(...Object.values(m)))))}catch(e){}}
   if(ok.has("weight")){try{const r=await Health.readSamples({dataType:"weight",startDate:from.toISOString(),endDate:to.toISOString(),limit:200,ascending:true});
-    (r.samples||[]).forEach(s=>at(isoOf(new Date(s.startDate)),"peso",Math.round(s.value*10)/10))}catch(e){}}
+    /* prima pesata del giorno: quella a digiuno */
+    (r.samples||[]).forEach(s=>{const x=isoOf(new Date(s.startDate));if(!days[x]||days[x].peso==null)at(x,"peso",Math.round(s.value*10)/10)})}catch(e){}}
+  /* plugin nostro: macro, calorie totali consumate, massa grassa e massa magra */
+  if(SaluteP){try{const r=await SaluteP.leggi({da:isoOf(from),a:today()});
+    (r.giorni||[]).forEach(x=>{for(const k of ["carb","gras","kcalOut"])if(x[k]>0)at(x.data,k,Math.round(x[k]))});
+    (r.corpo||[]).forEach(x=>{const dd=isoOf(new Date(x.quando));if((!days[dd]||days[dd][x.k]==null)&&x.v>0)at(dd,x.k,Math.round(x.v*10)/10)})}catch(e){}}
   /* calorie dell'allenamento: somma delle sessioni di esercizio registrate (orologio, tracker) */
   if(ok.has("workouts")){try{const r=await Health.queryWorkouts({startDate:from.toISOString(),endDate:to.toISOString(),limit:200});
     const by={};(r.workouts||[]).forEach(w=>{if(w.totalEnergyBurned>0){const d=isoOf(new Date(w.startDate));by[d]=(by[d]||0)+w.totalEnergyBurned}});
@@ -897,7 +1037,7 @@ async function hcSync(nDays,ask){
   return {n:Object.keys(days).length,tipi:[...ok]};
 }
 async function hcAuto(){if(!Health||!LS.get("hc-on",false))return;const last=LS.get("hc-ultimo",0);if(Date.now()-last<10*60e3)return;
-  try{await hcSync(3,false);if((location.hash||"")==="#oggi"){const y=window.scrollY;renderOggi();window.scrollTo(0,y)}}catch(e){}}
+  try{await hcSync(Math.min(30,Math.ceil((Date.now()-last)/864e5)+2),false);if((location.hash||"")==="#oggi"){const y=window.scrollY;renderOggi();window.scrollTo(0,y)}}catch(e){}}
 async function nativeShareText(t){if(!ShareP)return false;try{await ShareP.share({text:t});return true}catch(e){return !/cancel/i.test(String(e&&e.message||e))?false:null}}
 async function nativeSaveBackup(json,name){
   if(!FS||!ShareP)return false;
