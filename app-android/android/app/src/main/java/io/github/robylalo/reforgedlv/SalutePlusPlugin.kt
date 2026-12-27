@@ -27,6 +27,7 @@ import com.getcapacitor.annotation.ActivityCallback
 import com.getcapacitor.annotation.CapacitorPlugin
 import java.time.LocalDate
 import java.time.Period
+import java.time.ZoneId
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -106,6 +107,49 @@ class SalutePlusPlugin : Plugin() {
                         days.put(o)
                     }
                 }
+                // Pasti divisi per app: se due app scrivono lo stesso pasto, la somma di Salute lo conta due volte.
+                val meals = JSArray()
+                if (pNutrition in granted) {
+                    val sums = sortedMapOf<String, DoubleArray>()
+                    val seen = HashSet<List<Any?>>()
+                    var token: String? = null
+                    do {
+                        val page = client.readRecords(
+                            ReadRecordsRequest(NutritionRecord::class, range, pageSize = 1000, pageToken = token)
+                        )
+                        page.records.forEach { r ->
+                            // stessa app, stesso istante, stesso cibo e stessi valori: voce scritta due volte
+                            val twin = !seen.add(
+                                listOf(
+                                    r.metadata.dataOrigin.packageName, r.startTime, r.mealType, r.name,
+                                    r.energy?.inKilocalories, r.protein?.inGrams,
+                                    r.totalCarbohydrate?.inGrams, r.totalFat?.inGrams
+                                )
+                            )
+                            if (twin) return@forEach
+                            val zone = r.startZoneOffset ?: ZoneId.systemDefault().rules.getOffset(r.startTime)
+                            val day = r.startTime.atOffset(zone).toLocalDate().toString()
+                            val sum = sums.getOrPut(day + "|" + r.metadata.dataOrigin.packageName) { DoubleArray(5) }
+                            sum[0] += r.energy?.inKilocalories ?: 0.0
+                            sum[1] += r.protein?.inGrams ?: 0.0
+                            sum[2] += r.totalCarbohydrate?.inGrams ?: 0.0
+                            sum[3] += r.totalFat?.inGrams ?: 0.0
+                            sum[4] += 1.0
+                        }
+                        token = page.pageToken
+                    } while (!token.isNullOrEmpty())
+                    sums.forEach { (key, sum) ->
+                        val o = JSObject()
+                        o.put("data", key.substringBefore("|"))
+                        o.put("app", key.substringAfter("|"))
+                        o.put("kcalIn", sum[0])
+                        o.put("prot", sum[1])
+                        o.put("carb", sum[2])
+                        o.put("gras", sum[3])
+                        o.put("voci", sum[4].toInt())
+                        meals.put(o)
+                    }
+                }
                 val body = JSArray()
                 fun add(k: String, time: String, v: Double) {
                     val o = JSObject()
@@ -125,6 +169,7 @@ class SalutePlusPlugin : Plugin() {
                 val out = JSObject()
                 out.put("giorni", days)
                 out.put("corpo", body)
+                out.put("pasti", meals)
                 call.resolve(out)
             } catch (e: Exception) {
                 call.reject(e.message ?: "Lettura non riuscita")
