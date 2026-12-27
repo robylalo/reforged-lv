@@ -684,7 +684,7 @@ jMsg.className="msg";jMsg.textContent="Scheda incorporata ripristinata.";renderS
 /* ---------- oggi: dashboard giornaliera ----------
    Dati per giorno in LS "oggi-giorni": {acqua ml, prot g, kcalIn, sonno min, passi, kcalAll, peso, vita, pasti{nome:{kcal,prot}}, src{campo:"import"|"manuale"}}.
    Sonno, passi, kcal e pasti arrivano a mano o da file CSV/JSON (export di Connessione Salute o di MyFitnessPal). */
-const OBJ0={prot:130,acqua:2500,passi:8000,sonno:420,vita:88,def:300,min:1650,bfHi:18,bfLo:16};
+const OBJ0={prot:130,acqua:2500,passi:8000,sonno:420,vita:88,def:300,kcal:2100,min:1650,bfHi:18,bfLo:16};
 let giorni=LS.get("oggi-giorni",{});
 let obj=Object.assign({},OBJ0,LS.get("oggi-obiettivi",{}));
 let oggiDay=null;
@@ -747,13 +747,13 @@ function quadro(d){
   const medio=cs.length>=3?mean(cs):null;
   const mant=medio!=null?medio:(c?c.bmr*1.5+cv:(oggi?null:cons(d)));
   const def=Math.max(0,Math.min(500,obj.def));
-  const target=mant==null?null:Math.round(Math.max(obj.min,mant-def)/10)*10;
+  const target=obj.kcal>0?Math.max(obj.min,obj.kcal):mant==null?null:Math.round(Math.max(obj.min,mant-def)/10)*10;
   const consumo=oggi?mant:cons(d);
   const bil=g.kcalIn!=null&&consumo!=null?Math.round(g.kcalIn-consumo):null;
   const val=sett.filter(x=>diarioOk(x)&&cons(x)!=null).map(x=>gday(x).kcalIn-cons(x));
   const gras=c?Math.round(c.peso*.8):null;
   const mac=target&&gras?{prot:obj.prot,gras,carb:Math.max(0,Math.round((target-obj.prot*4-gras*9)/4))}:null;
-  return {oggi,c,cor,mant,target,consumo:consumo==null?null:Math.round(consumo),bil,def,mac,sett:{n:val.length,m:val.length?Math.round(mean(val)):null},alPavimento:mant!=null&&mant-def<obj.min}}
+  return {oggi,c,cor,mant,target,consumo:consumo==null?null:Math.round(consumo),bil,def,mac,sett:{n:val.length,m:val.length?Math.round(mean(val)):null},alPavimento:!(obj.kcal>0)&&mant!=null&&mant-def<obj.min}}
 function bilDi(x){const q=quadro(x);return x<today()&&diarioOk(x)?q.bil:null}
 function segno(n){return n>0?"+"+fmtN(n):n<0?"−"+fmtN(-n):"0"}
 /* quanto togliere al giorno per rientrare: al massimo 150 kcal al giorno per 7 giorni, il resto si lascia andare */
@@ -818,6 +818,8 @@ function testoPeriodo(n){const t=today(),ds=[];for(let i=n-1;i>=0;i--)ds.push(ad
   const m=[["kcal",med("kcalIn",v=>Math.round(v))],["P",med("prot",v=>Math.round(v)+" g")],["C",med("carb",v=>Math.round(v)+" g")],["G",med("gras",v=>Math.round(v)+" g")],["passi",med("passi",v=>Math.round(v))],["sonno",med("sonno",fmtSonno)],["acqua",med("acqua",v=>Math.round(v)+" ml")]].filter(x=>x[1]);
   if(m.length)r.push("Medie senza oggi: "+m.map(x=>x.join(" ")).join(" · "));
   const q=quadro(t);if(q.target)r.push(`Target app: ${q.target} kcal, proteine ${obj.prot} g, deficit ${q.def}`);
+  const fo={};ds.forEach(d=>(gday(d).fonti||[]).forEach(([a,k,v],i)=>{const x=fo[a]=fo[a]||{g:0,u:0,k:0,v:0};x.g++;x.k+=k;x.v+=v;if(!i)x.u++}));
+  if(Object.keys(fo).length)r.push("App dei pasti in Salute: "+Object.entries(fo).map(([a,x])=>`${a} ${x.g} gg, media ${Math.round(x.k/x.g)} kcal, ${x.v} voci, usata ${x.u} gg`).join(" · "));
   r.push("");
   for(const d of ds){const g=gday(d),o=[],add=(l,k,u)=>{if(g[k]!=null)o.push(`${l} ${v1(g[k])}${u||""}`)};
     add("kcal","kcalIn");add("P","prot");add("C","carb");add("G","gras");add("consumate","kcalOut");add("allenamento","kcalAll"," kcal");add("passi","passi");
@@ -910,6 +912,7 @@ function renderOggi(){
         <label>Sonno (h)<input type="number" name="sonno" value="${obj.sonno/60}" min="0" step="0.25"></label>
         <label>Vita (cm)<input type="number" name="vita" value="${obj.vita}" min="0" step="0.5"></label>
         <label>Deficit al giorno (kcal, max 500)<input type="number" name="def" value="${obj.def}" min="0" max="500" step="10"></label>
+        <label>Target fisso (kcal, vuoto = calcolato)<input type="number" name="kcal" value="${obj.kcal||""}" min="1200" max="5000" step="10"></label>
         <label>Minimo da mangiare (kcal)<input type="number" name="min" value="${obj.min}" min="1200" step="10"></label>
         <label>Grasso, prima tappa (%)<input type="number" name="bfHi" value="${obj.bfHi}" min="8" max="40" step="0.5"></label>
         <label>Grasso, traguardo (%)<input type="number" name="bfLo" value="${obj.bfLo}" min="8" max="40" step="0.5"></label>
@@ -929,6 +932,7 @@ function renderOggi(){
     saveGiorni();keep();const m=document.getElementById("oMsg");m.className="msg";m.textContent="Salvato."};
   document.getElementById("gForm").onsubmit=ev=>{ev.preventDefault();const fd=new FormData(ev.target);
     ["prot","acqua","passi","vita","min","bfHi","bfLo"].forEach(k=>{const v=+String(fd.get(k)).replace(",",".");if(v>0)obj[k]=v});
+    const kf=+String(fd.get("kcal")||"").trim();obj.kcal=kf>0?kf:0;
     const df=String(fd.get("def")).trim();if(df!==""&&+df>=0)obj.def=Math.min(500,+df);
     const s=+String(fd.get("sonno")).replace(",",".");if(s>0)obj.sonno=Math.round(s*60);
     LS.set("oggi-obiettivi",obj);keep()};
@@ -936,7 +940,7 @@ function renderOggi(){
     try{await navigator.clipboard.writeText(t);m.className="msg";m.textContent="Copiato. Ora incollalo nel thread dell'assistente."}catch(e){await sendText(t,m,null)}});
   const hcGo=document.getElementById("hcGo");
   if(hcGo){hcGo.onclick=async()=>{const m=document.getElementById("hcMsg");hcGo.disabled=true;m.className="msg";m.textContent="Lettura da Connessione Salute…";
-      try{const first=!LS.get("hc-on",false);const r=await hcSync(first?30:7,first);keep();const m2=document.getElementById("hcMsg");m2.className="msg";m2.textContent=`Aggiornati ${r.n} giorni.`}
+      try{const first=!LS.get("hc-on",false);const r=await hcSync(first||!LS.get("hc-pasti",0)?30:7,first);keep();const m2=document.getElementById("hcMsg");m2.className="msg";m2.textContent=`Aggiornati ${r.n} giorni.`}
       catch(e){m.className="msg err";m.textContent=String(e&&e.message||e);hcGo.disabled=false}};
     document.getElementById("hcSet").onclick=()=>Health.openHealthConnectSettings().catch(()=>{})}
   document.getElementById("fImp").onchange=async ev=>{const fs=[...ev.target.files];if(!fs.length)return;const m=document.getElementById("iMsg");
@@ -1106,17 +1110,22 @@ async function hcSync(nDays,ask){
   /* plugin nostro: macro, calorie totali consumate, massa grassa e massa magra */
   if(SaluteP){try{const r=await SaluteP.leggi({da:isoOf(from),a:today()});
     (r.giorni||[]).forEach(x=>{for(const k of ["carb","gras","kcalOut"])if(x[k]>0)at(x.data,k,Math.round(x[k]))});
+    /* pasti: una sola app per giorno, MyFitnessPal se c'è, altrimenti quella con più kcal. La somma di Salute conta due volte i pasti ricopiati da un'altra app */
+    const pg={};(r.pasti||[]).forEach(x=>(pg[x.data]=pg[x.data]||[]).push(x));
+    for(const [dd,l] of Object.entries(pg)){const s=l.filter(x=>x.kcalIn>0).sort((a,b)=>/myfitnesspal/i.test(b.app)-/myfitnesspal/i.test(a.app)||b.kcalIn-a.kcalIn);if(!s.length)continue;
+      for(const k of ["kcalIn","prot","carb","gras"]){if(days[dd])delete days[dd][k];if(s[0][k]>0)at(dd,k,Math.round(s[0][k]))}
+      const g=giorni[dd]=giorni[dd]||{};g.fonti=s.map(x=>[x.app,Math.round(x.kcalIn),x.voci])}
     (r.corpo||[]).forEach(x=>{const dd=isoOf(new Date(x.quando));if((!days[dd]||days[dd][x.k]==null)&&x.v>0)at(dd,x.k,Math.round(x.v*10)/10)})}catch(e){}}
   /* calorie dell'allenamento: somma delle sessioni di esercizio registrate (orologio, tracker) */
   if(ok.has("workouts")){try{const r=await Health.queryWorkouts({startDate:from.toISOString(),endDate:to.toISOString(),limit:200});
     const by={};(r.workouts||[]).forEach(w=>{if(w.totalEnergyBurned>0){const d=isoOf(new Date(w.startDate));by[d]=(by[d]||0)+w.totalEnergyBurned}});
     Object.entries(by).forEach(([d,v])=>at(d,"kcalAll",Math.round(v)))}catch(e){}}
   for(const [d,v] of Object.entries(days)){Object.entries(v).forEach(([k,x])=>setField(d,k,x,"salute"))}
-  saveGiorni();LS.set("hc-ultimo",Date.now());
+  saveGiorni();LS.set("hc-ultimo",Date.now());if(nDays>=30)LS.set("hc-pasti",1);
   return {n:Object.keys(days).length,tipi:[...ok]};
 }
-async function hcAuto(){if(!Health||!LS.get("hc-on",false))return;const last=LS.get("hc-ultimo",0);if(Date.now()-last<10*60e3)return;
-  try{await hcSync(Math.min(30,Math.ceil((Date.now()-last)/864e5)+2),false);if((location.hash||"")==="#oggi"){const y=window.scrollY;renderOggi();window.scrollTo(0,y)}}catch(e){}}
+async function hcAuto(){if(!Health||!LS.get("hc-on",false))return;const last=LS.get("hc-ultimo",0),tutti=!LS.get("hc-pasti",0);if(!tutti&&Date.now()-last<10*60e3)return;
+  try{await hcSync(tutti?30:Math.min(30,Math.ceil((Date.now()-last)/864e5)+2),false);if((location.hash||"")==="#oggi"){const y=window.scrollY;renderOggi();window.scrollTo(0,y)}}catch(e){}}
 async function nativeShareText(t){if(!ShareP)return false;try{await ShareP.share({text:t});return true}catch(e){return !/cancel/i.test(String(e&&e.message||e))?false:null}}
 async function nativeSaveBackup(json,name){
   if(!FS||!ShareP)return false;
