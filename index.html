@@ -163,6 +163,9 @@ table.wk td.ok{color:var(--accent);font-weight:600}
 .macro .meter{margin-top:4px}
 .bil.over .v{color:var(--warn)}
 .cons{margin:0;font-size:14px;line-height:1.45}
+.vf{display:grid;grid-template-columns:1fr auto;gap:6px}
+.vf input{min-width:0;height:36px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--fg);font:600 15px var(--body);padding:0 8px}
+.vf button{font:600 13px var(--body);height:36px;padding:0 10px;border-radius:8px;border:1px solid var(--accent);background:transparent;color:var(--accent);cursor:pointer}
 .src{font-size:11px;color:var(--muted);font-weight:500}
 /* Vetro nero e verde in tutta l'app: bagliori verdi sfumati su nero, fissi, e pannelli semitrasparenti, verde per ciò che è attivo. */
 html.vetro:root:root{--bg:rgba(6,11,9,.42);--card:rgba(210,255,234,.065);--fg:#f1f6f3;--muted:#b7c6be;--line:rgba(214,240,227,.16);--pieno:#101613;
@@ -694,8 +697,14 @@ const FIELDS=[
   {k:"peso",l:"Peso",u:"kg",step:"0.1"},{k:"vita",l:"Vita",u:"cm",step:"0.5"}];
 function saveGiorni(){LS.set("oggi-giorni",giorni)}
 function gday(d){return giorni[d]||{}}
+/* g.piu = aggiunte fatte con i pulsanti (proteine, acqua): si sommano a quanto arriva da Salute o da file, che altrimenti le cancellerebbe */
 function setField(d,k,v,src){const g=giorni[d]=giorni[d]||{};g.src=g.src||{};
+  if(src==="manuale"){if(g.piu)delete g.piu[k]}
+  else if(v!=null&&!isNaN(v)&&g.piu&&g.piu[k])v=Math.max(0,v+g.piu[k]);
   if(v===null||v===""||isNaN(v)){delete g[k];delete g.src[k]}else{g[k]=v;g.src[k]=src}}
+function aggiungi(d,k,n){const g=giorni[d]=giorni[d]||{},pre=g[k]||0,v=Math.max(0,pre+n);g.src=g.src||{};
+  if(!g.src[k]||g.src[k]==="manuale")g.src[k]="manuale";
+  g[k]=v;g.piu=g.piu||{};g.piu[k]=(g.piu[k]||0)+v-pre}
 function addDays(iso,n){const [y,m,d]=iso.split("-").map(Number);const dt=new Date(y,m-1,d+n);return isoOf(dt)}
 function fmtSonno(min){return Math.floor(min/60)+"h "+String(Math.round(min%60)).padStart(2,"0")}
 function fmtN(n){return Math.round(n).toLocaleString("it-IT")}
@@ -802,15 +811,20 @@ function bilancioHTML(d,q){
     <p class="s">Mangiate ${g.kcalIn!=null?fmtN(g.kcalIn):"—"} · consumo ${q.oggi?"previsto":"stimato"} ${q.consumo!=null?fmtN(q.consumo):"—"}${q.cor?" (corretto col tuo peso)":""}</p>
     <div class="macro">${mr("Proteine",g.prot,obj.prot)}${mr("Carboidrati",g.carb,q.mac&&q.mac.carb)}${mr("Grassi",g.gras,q.mac&&q.mac.gras)}</div></section>`}
 /* testo della giornata da mandare all'assistente nella chat del progetto */
-function testoGiorno(d,q){const g=gday(d),n=(v,u)=>String(v).replace(".",",")+u,r=[`Giornata ${fmtDate(d,true)}`],m=[];
-  const add=(l,v,u)=>{if(v!=null)r.push(`${l}: ${n(v,u)}`)};
-  add("Mangiate",g.kcalIn," kcal");
-  [["P",g.prot],["C",g.carb],["G",g.gras]].forEach(([l,v])=>{if(v!=null)m.push(`${l} ${v} g`)});if(m.length)r.push("Macro: "+m.join(", "));
-  add("Consumate"+(d===today()?" finora":""),g.kcalOut," kcal");add("Kcal allenamento",g.kcalAll,"");add("Target app",q.target," kcal");
-  if(q.bil!=null&&d<today())r.push(`Bilancio: ${segno(q.bil)} kcal`);
-  add("Acqua",g.acqua," ml");if(g.sonno!=null)r.push("Sonno: "+fmtSonno(g.sonno));add("Passi",g.passi,"");
-  add("Peso",g.peso," kg");add("Grasso",g.bf,"%");add("Muscolo",g.musc," kg");add("Massa magra",g.magra," kg");add("Vita",g.vita," cm");
-  const a=sedute.filter(x=>x.data===d);if(a.length)r.push("Allenamento: "+a.map(x=>dn(x.giorno)===TBN?"Total body":"G"+dn(x.giorno)).join(", "));
+/* testo per l'assistente: medie, una riga per giorno, sedute con i carichi */
+function testoPeriodo(n){const t=today(),ds=[];for(let i=n-1;i>=0;i--)ds.push(addDays(t,-i));
+  const v1=v=>String(Math.round(v*10)/10).replace(".",","),r=[`Dati ReForged · ultimi ${n} giorni (${fmtDate(ds[0],true)} - ${fmtDate(t,true)})`];
+  const pas=ds.filter(d=>d<t),med=(k,f)=>{const a=pas.filter(d=>gday(d)[k]!=null&&(k==="passi"||k==="sonno"||k==="acqua"||diarioOk(d))).map(d=>gday(d)[k]);return a.length?`${f(mean(a))} (${a.length} gg)`:null};
+  const m=[["kcal",med("kcalIn",v=>Math.round(v))],["P",med("prot",v=>Math.round(v)+" g")],["C",med("carb",v=>Math.round(v)+" g")],["G",med("gras",v=>Math.round(v)+" g")],["passi",med("passi",v=>Math.round(v))],["sonno",med("sonno",fmtSonno)],["acqua",med("acqua",v=>Math.round(v)+" ml")]].filter(x=>x[1]);
+  if(m.length)r.push("Medie senza oggi: "+m.map(x=>x.join(" ")).join(" · "));
+  const q=quadro(t);if(q.target)r.push(`Target app: ${q.target} kcal, proteine ${obj.prot} g, deficit ${q.def}`);
+  r.push("");
+  for(const d of ds){const g=gday(d),o=[],add=(l,k,u)=>{if(g[k]!=null)o.push(`${l} ${v1(g[k])}${u||""}`)};
+    add("kcal","kcalIn");add("P","prot");add("C","carb");add("G","gras");add("consumate","kcalOut");add("allenamento","kcalAll"," kcal");add("passi","passi");
+    if(g.sonno!=null)o.push("sonno "+fmtSonno(g.sonno));add("acqua","acqua"," ml");add("peso","peso"," kg");add("grasso","bf","%");add("muscolo","musc"," kg");add("magra","magra"," kg");add("vita","vita"," cm");
+    if(o.length)r.push(`${fmtDate(d)}${d===t?" (in corso)":""}: ${o.join(" · ")}`)}
+  const se=sedute.filter(x=>x.data>=ds[0]&&x.data<=t).sort((a,b)=>a.data.localeCompare(b.data));
+  r.push("",se.length?`Allenamenti: ${se.length}`:"Allenamenti: nessuno registrato nell'app");se.forEach(x=>r.push("",x.testo||summary(x)));
   return r.join("\n")}
 function percorsoHTML(d,q){
   const p=percorso(d,q),t=`<h2>Verso il ${Math.min(obj.bfHi,obj.bfLo)}-${Math.max(obj.bfHi,obj.bfLo)}% di grasso</h2>`;
@@ -830,7 +844,7 @@ function renderOggi(){
   const P=presenze();const mon=isoOf(monday(new Date()));
   const sed=sedute.filter(s=>s.data===d);const q=quadro(d),cons=consigli(d,q);
   const val=(k,fmt,unit)=>g[k]!=null?`<div class="v">${fmt?fmt(g[k]):fmtN(g[k])}${unit?`<small>${unit}</small>`:""}</div>`:`<div class="v na">—</div>`;
-  const srcT=k=>{const x=g.src&&g.src[k];return x==="import"?` <span class="src">importato</span>`:x==="salute"?` <span class="src">da Salute</span>`:""};
+  const srcT=k=>{const x=g.src&&g.src[k];return x==="import"?` <span class="src">importato</span>`:x==="salute"?` <span class="src">da Salute${g.piu&&g.piu[k]?` ${g.piu[k]>0?"+":"−"} ${fmtN(Math.abs(g.piu[k]))} a mano`:""}</span>`:""};
   const prevW=lastVal("peso",d), prevV=lastVal("vita",d);
   const diff=(cur,prev,u)=>cur!=null&&prev?`<p class="s">${cur-prev.v>0?"+":""}${(cur-prev.v).toFixed(1).replace(".",",")} ${u} dal ${fmtDate(prev.d)}</p>`:(prev&&cur==null?`<p class="s">ultimo: ${String(prev.v).replace(".",",")} ${u} (${fmtDate(prev.d)})</p>`:"");
   const pasti=g.pasti?Object.entries(g.pasti):[];
@@ -862,14 +876,18 @@ function renderOggi(){
       <section class="tile"><div class="k"><span>Allenamento${srcT("kcalAll")}</span></div>${val("kcalAll",null,"kcal")}<p class="s">calorie bruciate${g.kcalAtt!=null?` · attive giornata ${fmtN(g.kcalAtt)}`:""}</p></section>
       <section class="tile"><div class="k"><span>Mangiate${srcT("kcalIn")}</span></div>${val("kcalIn",null,"kcal")}<p class="s">${q.target?"target "+fmtN(q.target):"calorie dei pasti"}</p></section>
       <section class="tile"><div class="k"><span>Peso${srcT("peso")}</span></div>${val("peso",v=>v.toLocaleString("it-IT",{maximumFractionDigits:1}),"kg")}${diff(g.peso,prevW,"kg")}</section>
-      <section class="tile ${g.vita!=null&&g.vita<=obj.vita?"ok":""}"><div class="k"><span>Vita${srcT("vita")}</span><i>obiettivo ${obj.vita}</i></div>${val("vita",v=>v.toLocaleString("it-IT",{maximumFractionDigits:1}),"cm")}${diff(g.vita,prevV,"cm")}</section>
+      <section class="tile ${g.vita!=null&&g.vita<=obj.vita?"ok":""}"><div class="k"><span>Vita${srcT("vita")}</span><i>obiettivo ${obj.vita}</i></div>${val("vita",v=>v.toLocaleString("it-IT",{maximumFractionDigits:1}),"cm")}${diff(g.vita,prevV,"cm")}
+        <form class="vf" id="vForm"><input type="number" name="v" inputmode="decimal" step="0.5" min="40" max="200" required aria-label="Vita in centimetri" placeholder="${g.vita!=null?String(g.vita).replace(".",","):prevV?String(prevV.v).replace(".",","):"cm"}"><button type="submit">Salva</button></form></section>
       <section class="tile"><div class="k"><span>Grasso${srcT("bf")}</span><i>${obj.bfLo}-${obj.bfHi}%</i></div>${val("bf",v=>v.toLocaleString("it-IT",{maximumFractionDigits:1}),"%")}${diff(g.bf,lastVal("bf",d),"%")}</section>
       <section class="tile"><div class="k"><span>${g.musc!=null||g.magra==null?"Muscolo":"Massa magra"}${srcT(g.musc!=null?"musc":"magra")}</span></div>${val(g.musc!=null||g.magra==null?"musc":"magra",v=>v.toLocaleString("it-IT",{maximumFractionDigits:1}),"kg")}${g.musc!=null||g.magra==null?diff(g.musc,lastVal("musc",d),"kg"):diff(g.magra,lastVal("magra",d),"kg")}</section>
       ${pasti.length?`<section class="tile wide"><div class="k">Pasti<i>da import</i></div><ul class="meals">${pasti.map(([n,p])=>`<li><span>${esc(n)}</span><span>${fmtN(p.kcal||0)} kcal · ${fmtN(p.prot||0)} g prot</span></li>`).join("")}</ul></section>`:""}
     </div>
     ${cons.length?`<section class="panel"><h2>Come riequilibrare</h2>${cons.map(x=>`<p class="cons">${x}</p>`).join("")}</section>`:""}
     ${percorsoHTML(d,q)}
-    <section class="panel"><button class="btn ghost" type="button" id="oSend">Invia la giornata all'assistente</button><p class="msg" id="sMsg" aria-live="polite"></p></section>
+    <section class="panel"><h2>Invia all'assistente</h2>
+      <p class="small">Copia pasti, passi, sonno, allenamenti con i carichi e misure. Poi incolla il testo nel thread dell'assistente su Claude.</p>
+      <div class="btns"><button class="btn" type="button" data-inv="7">Ultimi 7 giorni</button><button class="btn ghost" type="button" data-inv="30">Ultimi 30 giorni</button></div>
+      <p class="msg" id="sMsg" aria-live="polite"></p></section>
     ${hcOn?hcPanel:""}
     ${CAP?`<details class="panel" id="dImp"><summary class="small">Importa da file (CSV/JSON)</summary>`:`<section class="panel"><h2>Importa da Salute o MyFitnessPal</h2>`}
       <p class="small">Scegli uno o più file CSV o JSON: export di Connessione Salute (passi, sonno, calorie attive, peso, nutrizione, acqua), di MyFitnessPal (pasti e macro) o della bilancia Withings (weight.csv: peso, grasso, muscolo). I valori dei giorni presenti nel file sostituiscono quelli salvati.</p>
@@ -901,7 +919,9 @@ function renderOggi(){
     ap.forEach(i=>{const e=document.getElementById(i);if(e)e.open=true});window.scrollTo(0,y)};
   document.getElementById("oPrev").onclick=()=>{oggiDay=addDays(d,-1);renderOggi()};
   document.getElementById("oNext").onclick=()=>{const n=addDays(d,1);oggiDay=n>=today()?null:n;renderOggi()};
-  view.querySelectorAll("[data-add]").forEach(b=>b.onclick=()=>{const [k,n]=b.dataset.add.split(":");setField(d,k,Math.max(0,(gday(d)[k]||0)+ +n),"manuale");saveGiorni();keep()});
+  view.querySelectorAll("[data-add]").forEach(b=>b.onclick=()=>{const [k,n]=b.dataset.add.split(":");aggiungi(d,k,+n);saveGiorni();keep()});
+  document.getElementById("vForm").onsubmit=ev=>{ev.preventDefault();const v=+String(new FormData(ev.target).get("v")||"").replace(",",".");
+    if(!(v>=40&&v<=200))return;setField(d,"vita",Math.round(v*10)/10,"manuale");saveGiorni();keep()};
   document.getElementById("oForm").onsubmit=ev=>{ev.preventDefault();const fd=new FormData(ev.target);
     FIELDS.forEach(f=>{const raw=String(fd.get(f.k)||"").replace(",",".").trim();const cur=gday(d)[f.k];
       let v=raw===""?null:+raw;if(v!=null&&f.k==="sonno")v=Math.round(v*60);
@@ -912,7 +932,8 @@ function renderOggi(){
     const df=String(fd.get("def")).trim();if(df!==""&&+df>=0)obj.def=Math.min(500,+df);
     const s=+String(fd.get("sonno")).replace(",",".");if(s>0)obj.sonno=Math.round(s*60);
     LS.set("oggi-obiettivi",obj);keep()};
-  document.getElementById("oSend").onclick=()=>sendText(testoGiorno(d,q),document.getElementById("sMsg"),null);
+  view.querySelectorAll("[data-inv]").forEach(b=>b.onclick=async()=>{const t=testoPeriodo(+b.dataset.inv),m=document.getElementById("sMsg");
+    try{await navigator.clipboard.writeText(t);m.className="msg";m.textContent="Copiato. Ora incollalo nel thread dell'assistente."}catch(e){await sendText(t,m,null)}});
   const hcGo=document.getElementById("hcGo");
   if(hcGo){hcGo.onclick=async()=>{const m=document.getElementById("hcMsg");hcGo.disabled=true;m.className="msg";m.textContent="Lettura da Connessione Salute…";
       try{const first=!LS.get("hc-on",false);const r=await hcSync(first?30:7,first);keep();const m2=document.getElementById("hcMsg");m2.className="msg";m2.textContent=`Aggiornati ${r.n} giorni.`}
