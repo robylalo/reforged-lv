@@ -765,7 +765,8 @@ function quadro(d){
 function bilDi(x){const q=quadro(x);return x<today()&&diarioOk(x)?q.bil:null}
 function segno(n){return n>0?"+"+fmtN(n):n<0?"−"+fmtN(-n):"0"}
 /* quanto togliere al giorno per rientrare: al massimo 150 kcal al giorno per 7 giorni, il resto si lascia andare */
-function rientro(v,q){if(q.sett.n>=4&&q.sett.m<=-q.def)return "La settimana è comunque in deficit: non serve recuperare, domani torna al target.";
+function rientro(v,q){if(obj.kcal>0)return `Non saltare i pasti e non recuperare: domani torna al target di ${fmtN(q.base)}.`;
+  if(q.sett.n>=4&&q.sett.m<=-q.def)return "La settimana è comunque in deficit: non serve recuperare, domani torna al target.";
   if(q.alPavimento)return "Non saltare i pasti: sei già vicino al minimo, compensa camminando di più.";
   const n=Math.min(7,Math.ceil(v/150)),k=Math.min(150,Math.round(v/n/10)*10);
   return `Non saltare i pasti: per rientrare bastano circa ${fmtN(k)} kcal in meno al giorno per ${n} ${n===1?"giorno":"giorni"}, senza scendere sotto ${fmtN(obj.min)}.`}
