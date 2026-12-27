@@ -159,10 +159,31 @@ table.wk td.ok{color:var(--accent);font-weight:600}
 .ed label{display:grid;gap:3px;font-size:12.5px;color:var(--muted)}
 .ed input{height:40px;border:1.5px solid var(--line);border-radius:8px;background:var(--bg);color:var(--fg);font:600 15px var(--body);padding:0 10px;width:100%;font-variant-numeric:tabular-nums}
 .src{font-size:11px;color:var(--muted);font-weight:500}
+/* Oggi in vetro smerigliato: sfondo di montagna fisso (disegnato per l'app), pannelli semitrasparenti. Solo su Oggi: in palestra le schede restano piene e leggibili. */
+#sfondo{display:none}
+html.vetro{--bg:rgba(10,16,34,.38);--card:rgba(24,33,60,.44);--fg:#fff;--muted:#d3daea;--line:rgba(255,255,255,.24);
+  --accent:#8fe6bd;--accent-soft:rgba(143,230,189,.2);--on-accent:#0c1a18;--bad:#ffb4ac;--orlo:inset 0 1px 0 rgba(255,255,255,.28),0 10px 30px rgba(4,8,22,.28);color-scheme:dark;background:#0f1730}
+html.vetro body{background:none}
+html.vetro body::before{background:none}
+html.vetro #sfondo{display:block;position:fixed;inset:0;height:100lvh;z-index:-1;background:linear-gradient(rgba(10,16,36,.12),rgba(10,16,36,.3)),url(sfondo-oggi.webp) 50% 40%/cover no-repeat #0f1730}
+html.vetro nav{background:rgba(14,21,44,.4);-webkit-backdrop-filter:blur(18px) saturate(1.3);backdrop-filter:blur(18px) saturate(1.3);border-bottom:1px solid rgba(255,255,255,.14)}
+html.vetro nav a{background:rgba(255,255,255,.08);border-width:1px;border-color:rgba(255,255,255,.18)}
+html.vetro nav a[aria-current="page"]{background:rgba(255,255,255,.9);border-color:#fff;color:#141c34}
+html.vetro :is(.tile,.panel,.streaks,.dnav button){background:var(--card);color:var(--fg);border:1px solid rgba(255,255,255,.26);box-shadow:var(--orlo);-webkit-backdrop-filter:blur(16px) saturate(1.35);backdrop-filter:blur(16px) saturate(1.35)}
+html.vetro :is(.tile,.panel,.streaks){border-radius:20px}
+html.vetro .tile.ok{border-color:rgba(143,230,189,.85)}
+html.vetro .meter{background:rgba(255,255,255,.2)}
+html.vetro .qa button{background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.24)}
+html.vetro .btn:not(.ghost){background:rgba(255,255,255,.92);border-color:#fff;color:#141c34}
+html.vetro .btn.ghost{background:rgba(255,255,255,.12);border-color:rgba(255,255,255,.36);color:#fff}
+html.vetro :is(h1,.dnav .sub,.status){text-shadow:0 1px 10px rgba(4,8,22,.6)}
+html.vetro .status{color:#fff}
+@media (prefers-reduced-transparency:reduce){html.vetro{--card:#1b2443}html.vetro nav{background:#141c36}}
 button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,summary:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 @media (prefers-reduced-motion:no-preference){.bar i{transition:width .9s linear}}
 </style>
 
+<div id="sfondo" aria-hidden="true"></div>
 <nav id="nav" aria-label="Sedute">
   <a href="#oggi" data-v="oggi">Oggi<span class="d">salute</span></a>
   <a href="#g1" data-v="g1">G1<span class="d">Push</span></a>
@@ -913,6 +934,8 @@ function route(){
   document.querySelectorAll("#nav a .oggi").forEach(x=>x.remove());
   const ta=document.querySelector(`#nav a[data-v="g${nextDay()}"]`);if(ta){const i=document.createElement("i");i.className="oggi";i.title="oggi";ta.firstChild.after(i)}
   document.querySelectorAll("#nav a").forEach(a=>a.setAttribute("aria-current",a.dataset.v===cur?"page":"false"));
+  document.documentElement.classList.toggle("vetro",cur==="oggi");
+  document.querySelector('meta[name="theme-color"]').content=cur==="oggi"?"#0f1730":"#1f7a56";
   if(cur==="storico"){curKey=null;updateBar();renderStorico()}else if(cur==="oggi"){curKey=null;updateBar();renderOggi()}else{const g=+cur.slice(1);renderDay(g!==TBN&&LS.get("modo-g"+g,"")==="b"?g+"b":g)}
 }
 window.addEventListener("hashchange",()=>{route();window.scrollTo(0,0)});
