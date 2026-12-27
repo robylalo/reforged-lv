@@ -8,7 +8,7 @@ const root = join(here, "..", "..");
 const www = join(here, "..", "www");
 rmSync(www, {recursive: true, force: true});
 mkdirSync(www, {recursive: true});
-for (const f of ["icon-192.png", "icon-512.png", "manifest.webmanifest", "sfondo-oggi.webp"]) copyFileSync(join(root, f), join(www, f));
+for (const f of ["icon-192.png", "icon-512.png", "manifest.webmanifest"]) copyFileSync(join(root, f), join(www, f));
 copyFileSync(join(here, "..", "node_modules/@capacitor/core/dist/capacitor.js"), join(www, "capacitor.js"));
 copyFileSync(join(here, "..", "privacypolicy.html"), join(www, "privacypolicy.html"));
 let html = readFileSync(join(root, "index.html"), "utf8");
