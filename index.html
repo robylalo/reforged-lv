@@ -313,14 +313,12 @@ function barTot(e,kg){const b=BAR[e.id],v=parseFloat(String(kg||"").replace(",",
 /* riga per riepilogo e scheda: " piastre + bilanciere 20 (tot 40/50)" */
 function barText(e,sets){const b=BAR[e.id];if(!b)return "";const t=[...new Set(sets.map(x=>barTot(e,x.kg)).filter(Boolean))];
   return ` kg di piastre + bilanciere ${b.kg}`+(t.length?` (tot ${t.join("/")})`:"")}
-/* il 7/12 la panca era stata scritta in totale con un bilanciere da 25: riportata a sole piastre, una volta sola */
-function fixPanca(list){let n=0;const map={"45":"20","55":"30"};
-  for(const s of list){const x=s.ex&&s.ex["L2-G1-01"];
-    // il 4/12 era già in piastre: si aggiunge solo il bilanciere al riepilogo
-    if(s.key==="2026-12-04-g1"&&x&&!x.piastre){x.piastre=true;s.testo=summary(s);n++}
-    if(s.key!=="2026-12-07-g1")continue;
-    if(!x||x.piastre||!(x.sets||[]).some(t=>t.done)||!x.sets.filter(t=>t.done).every(t=>map[t.kg]))continue;
-    x.sets.forEach(t=>{if(map[t.kg])t.kg=map[t.kg]});x.piastre=true;s.testo=summary(s);n++}
+/* prime due sedute con la panca scritta in totale (il 4/12 con bilanciere da 20, il 7/12 contato 25): riportate a sole piastre, una volta sola */
+const PANCA_TOT={"2026-12-04-g1":{"30":"10","35":"15"},"2026-12-07-g1":{"45":"20","55":"30"}};
+function fixPanca(list){let n=0;const map=PANCA_TOT["2026-12-07-g1"];
+  for(const s of list){const m=PANCA_TOT[s.key],x=m&&s.ex&&s.ex["L2-G1-01"];
+    if(!x||x.piastre||!(x.sets||[]).some(t=>t.done)||!x.sets.filter(t=>t.done).every(t=>m[t.kg]))continue;
+    x.sets.forEach(t=>{if(m[t.kg])t.kg=m[t.kg]});x.piastre=true;s.testo=summary(s);n++}
   // bozze non ancora iniziate con il vecchio totale: riparte dal carico corretto
   if(n)for(const k of ["1","1b","4"]){const d=LS.get("bozza-g"+k,null),x=d&&d.ex&&d.ex["L2-G1-01"];
     if(x&&!x.sets.some(t=>t.done)){x.sets.forEach(t=>{const v=map[t.kg]||(t.kg==="50"?"30":"");if(v)t.kg=v});LS.set("bozza-g"+k,d)}delete drafts[k]}
