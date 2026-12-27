@@ -1,0 +1,6 @@
+{
+  "appId": "io.github.robylalo.reforgedlv",
+  "appName": "ReForged LV",
+  "webDir": "www",
+  "android": { "backgroundColor": "#f3f5f4" }
+}

@@ -1,0 +1,24 @@
+{
+  "name": "reforged-lv-android",
+  "private": true,
+  "version": "1.0.0",
+  "description": "ReForged LV come app Android (Capacitor) con lettura da Connessione Salute",
+  "type": "module",
+  "scripts": {
+    "web": "node scripts/prepare-web.mjs",
+    "sync": "npm run web && npx cap sync android"
+  },
+  "engines": {
+    "node": ">=24"
+  },
+  "dependencies": {
+    "@capacitor/android": "^9.2.1",
+    "@capacitor/core": "^9.2.1",
+    "@capacitor/filesystem": "^9.0.0",
+    "@capacitor/share": "^9.0.3",
+    "@capgo/capacitor-health": "^9.0.1"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^9.2.1"
+  }
+}
