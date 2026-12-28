@@ -714,12 +714,13 @@ function renderStorico(){
   const list=sedute.slice().sort((a,b)=>b.data.localeCompare(a.data)||dn(b.giorno)-dn(a.giorno));
   view.innerHTML=`<div class="list">
     <header><h1>Storico</h1></header>
+    ${counterPanel()}
     ${(()=>{const pend=list.filter(x=>!x.inviata);return pend.length?`<section class="panel"><h2>Da inviare: ${pend.length} ${pend.length===1?"seduta":"sedute"}</h2>
       <p class="small">Sedute chiuse ma non ancora inviate. Un tocco le manda tutte insieme, dalla più vecchia.</p>
       <button class="btn" type="button" id="bPend">Invia tutte (${pend.length})</button><p class="msg" id="pendMsg" aria-live="polite"></p>
       <textarea class="out" id="pendOut" readonly hidden aria-label="Testo delle sedute da inviare"></textarea></section>`:""})()}
+    <h2>Carichi per esercizio</h2>
     <div class="log" id="log"></div>
-    ${counterPanel()}
     <section class="panel"><h2>Presenza dimenticata?</h2><p class="small">Aggiungi un giorno in cui ti sei allenato di sicuro, anche prima di ottobre, se non l'hai chiuso nell'app.</p>
       <div class="addp"><input type="date" id="pDate" value="${today()}" aria-label="Data presenza"><button class="btn ghost" type="button" id="pAdd">Aggiungi</button></div>
       <p class="msg" id="pMsg" aria-live="polite"></p></section>
