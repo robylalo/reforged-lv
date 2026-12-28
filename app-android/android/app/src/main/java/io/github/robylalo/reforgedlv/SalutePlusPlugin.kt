@@ -15,7 +15,6 @@ import androidx.health.connect.client.records.SleepSessionRecord
 import androidx.health.connect.client.records.StepsRecord
 import androidx.health.connect.client.records.TotalCaloriesBurnedRecord
 import androidx.health.connect.client.records.WeightRecord
-import androidx.health.connect.client.records.metadata.DataOrigin
 import androidx.health.connect.client.request.AggregateGroupByPeriodRequest
 import androidx.health.connect.client.request.ReadRecordsRequest
 import androidx.health.connect.client.time.TimeRangeFilter
@@ -137,20 +136,44 @@ class SalutePlusPlugin : Plugin() {
                     // L'app tiene i valori già letti.
                     burned.clear()
                 }
+                // Passi: anche qui registrazione per registrazione. L'aggregato di Salute conta solo le app nella sua lista di priorità.
                 val steps = JSArray()
+                val stepApps = sortedMapOf<String, Int>()
                 var stepsOk = false
                 if (pSteps in granted) try {
-                    client.aggregateGroupByPeriod(
-                        AggregateGroupByPeriodRequest(
-                            setOf(StepsRecord.COUNT_TOTAL), range, Period.ofDays(1), setOf(DataOrigin(TRACKER))
+                    val walked = ArrayList<StepsRecord>()
+                    var token: String? = null
+                    do {
+                        val page = client.readRecords(
+                            ReadRecordsRequest(StepsRecord::class, range, pageSize = 5000, pageToken = token)
                         )
-                    ).forEach { b ->
-                        b.result[StepsRecord.COUNT_TOTAL]?.let {
-                            val o = JSObject()
-                            o.put("data", b.startTime.toLocalDate().toString())
-                            o.put("passi", it)
-                            steps.put(o)
+                        page.records.forEach {
+                            val app = it.metadata.dataOrigin.packageName
+                            stepApps[app] = (stepApps[app] ?: 0) + 1
+                            if (app == TRACKER) walked.add(it)
                         }
+                        token = page.pageToken
+                    } while (!token.isNullOrEmpty())
+                    walked.sortBy { it.startTime }
+                    val sums = sortedMapOf<String, Double>()
+                    var last = 0L
+                    walked.forEach {
+                        // se due registrazioni si sovrappongono si conta solo la parte nuova
+                        val start = it.startTime.toEpochMilli()
+                        val end = it.endTime.toEpochMilli()
+                        val fresh = end - maxOf(start, last)
+                        if (end > start && fresh > 0) {
+                            val zone = it.startZoneOffset ?: ZoneId.systemDefault().rules.getOffset(it.startTime)
+                            val day = it.startTime.atOffset(zone).toLocalDate().toString()
+                            sums[day] = (sums[day] ?: 0.0) + it.count.toDouble() * fresh / (end - start)
+                            last = end
+                        }
+                    }
+                    sums.forEach { (day, count) ->
+                        val o = JSObject()
+                        o.put("data", day)
+                        o.put("passi", count)
+                        steps.put(o)
                     }
                     stepsOk = true
                 } catch (e: Exception) {
@@ -253,7 +276,12 @@ class SalutePlusPlugin : Plugin() {
                 out.put("corpo", body)
                 out.put("pasti", meals)
                 if (trackerOk) out.put("tracker", tracker)
-                if (stepsOk) out.put("passi", steps)
+                if (stepsOk) {
+                    out.put("passi", steps)
+                    val apps = JSObject()
+                    stepApps.forEach { (app, n) -> apps.put(app, n) }
+                    out.put("appPassi", apps)
+                }
                 if (sessionsOk) out.put("sedute", sessions)
                 call.resolve(out)
             } catch (e: Exception) {
