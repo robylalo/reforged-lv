@@ -846,6 +846,7 @@ function testoPeriodo(n){const t=today(),ds=[];for(let i=n-1;i>=0;i--)ds.push(ad
   const q=quadro(t);if(q.target)r.push(`Target app: ${q.target} kcal${q.extra?` (${q.base} + ${q.extra} di attività)`:""}, proteine ${obj.prot} g, deficit ${q.def}`);
   const fo={};ds.forEach(d=>(gday(d).fonti||[]).forEach(([a,k,v],i)=>{const x=fo[a]=fo[a]||{g:0,u:0,k:0,v:0};x.g++;x.k+=k;x.v+=v;if(!i)x.u++}));
   if(Object.keys(fo).length)r.push("App dei pasti in Salute: "+Object.entries(fo).map(([a,x])=>`${a} ${x.g} gg, media ${Math.round(x.k/x.g)} kcal, ${x.v} voci, usata ${x.u} gg`).join(" · "));
+  const ap=Object.entries(LS.get("hc-app-passi",{}));if(ap.length)r.push("App dei passi in Salute (si usa solo il Fitbit): "+ap.map(([a,n])=>`${a} ${n} voci`).join(" · "));
   r.push("");
   for(const d of ds){const g=gday(d),o=[],add=(l,k,u)=>{if(g[k]!=null)o.push(`${l} ${v1(g[k])}${u||""}`)};
     add("kcal","kcalIn");add("P","prot");add("C","carb");add("G","gras");{const v=consumoG(d);if(v){o.push(`consumate ${v.v}`);add("Fitbit","kcalG")}else add("consumate","kcalOut")}if(g.att&&g.att.length)o.push("attività "+g.att.map(a=>`${a[0]} ${a[1]}' ${a[2]} kcal${a[3]?" stimate":""}`).join(", "));else add("allenamento","kcalAll"," kcal");add("passi","passi");
@@ -966,7 +967,7 @@ function renderOggi(){
     try{await navigator.clipboard.writeText(t);m.className="msg";m.textContent="Copiato. Ora incollalo nel thread dell'assistente."}catch(e){await sendText(t,m,null)}});
   const hcGo=document.getElementById("hcGo");
   if(hcGo){hcGo.onclick=async()=>{const m=document.getElementById("hcMsg");hcGo.disabled=true;m.className="msg";m.textContent="Lettura da Connessione Salute…";
-      try{const first=!LS.get("hc-on",false);const r=await hcSync(first||LS.get("hc-pasti",0)<5?30:7,first);keep();const m2=document.getElementById("hcMsg");m2.className="msg";m2.textContent=`Aggiornati ${r.n} giorni.`}
+      try{const first=!LS.get("hc-on",false);const r=await hcSync(first||LS.get("hc-pasti",0)<6?30:7,first);keep();const m2=document.getElementById("hcMsg");m2.className="msg";m2.textContent=`Aggiornati ${r.n} giorni.`}
       catch(e){m.className="msg err";m.textContent=String(e&&e.message||e);hcGo.disabled=false}};
     document.getElementById("hcSet").onclick=()=>Health.openHealthConnectSettings().catch(()=>{})}
   document.getElementById("fImp").onchange=async ev=>{const fs=[...ev.target.files];if(!fs.length)return;const m=document.getElementById("iMsg");
@@ -1147,6 +1148,7 @@ async function hcSync(nDays,ask){
     att=r.sedute||null;const via=[...(r.passi?["passi"]:[]),...(r.tracker?["kcalG","kcalOut","kcalAtt"]:[]),...(att?["kcalAll"]:[])];
     for(let i=0;i<nDays;i++){const g=giorni[addDays(today(),-i)];if(!g)continue;delete g.fontiKcal;if(att)delete g.att;
       via.forEach(k=>{if(g.src&&g.src[k]==="salute"){delete g[k];delete g.src[k]}})}
+    if(r.appPassi)LS.set("hc-app-passi",r.appPassi);
     (r.passi||[]).forEach(x=>{if(x.passi>0)at(x.data,"passi",Math.round(x.passi))});
     (r.tracker||[]).forEach(x=>{if(x.kcal>0)at(x.data,"kcalG",Math.round(x.kcal))});
     const pg={};(r.pasti||[]).forEach(x=>(pg[x.data]=pg[x.data]||[]).push(x));
@@ -1156,10 +1158,10 @@ async function hcSync(nDays,ask){
     (r.corpo||[]).forEach(x=>{const dd=isoOf(new Date(x.quando));if((!days[dd]||days[dd][x.k]==null)&&x.v>0)at(dd,x.k,Math.round(x.v*10)/10)})}catch(e){}}
   for(const [d,v] of Object.entries(days)){Object.entries(v).forEach(([k,x])=>setField(d,k,x,"salute"))}
   if(att)contaAttivita(att);
-  saveGiorni();LS.set("hc-ultimo",Date.now());if(nDays>=30)LS.set("hc-pasti",5);
+  saveGiorni();LS.set("hc-ultimo",Date.now());if(nDays>=30)LS.set("hc-pasti",6);
   return {n:Object.keys(days).length,tipi:[...ok]};
 }
-async function hcAuto(){if(!Health||!LS.get("hc-on",false))return;const last=LS.get("hc-ultimo",0),tutti=LS.get("hc-pasti",0)<5;if(!tutti&&Date.now()-last<10*60e3)return;
+async function hcAuto(){if(!Health||!LS.get("hc-on",false))return;const last=LS.get("hc-ultimo",0),tutti=LS.get("hc-pasti",0)<6;if(!tutti&&Date.now()-last<10*60e3)return;
   try{await hcSync(tutti?30:Math.min(30,Math.ceil((Date.now()-last)/864e5)+2),false);if((location.hash||"")==="#oggi"){const y=window.scrollY;renderOggi();window.scrollTo(0,y)}}catch(e){}}
 async function nativeShareText(t){if(!ShareP)return false;try{await ShareP.share({text:t});return true}catch(e){return !/cancel/i.test(String(e&&e.message||e))?false:null}}
 async function nativeSaveBackup(json,name){
