@@ -834,7 +834,7 @@ function bilancioHTML(d,q){
     <div class="v">${big}</div>${meter(g.kcalIn,q.target)}<p class="s">${sub}</p>
     <p class="s">Mangiate ${g.kcalIn!=null?fmtN(g.kcalIn):"—"} · consumo ${q.oggi?"previsto":"stimato"} ${q.consumo!=null?fmtN(q.consumo):"—"}${q.cor?" (corretto col tuo peso)":""}</p>
     ${q.c&&q.att&&q.att.oggi>q.c.bmr?`<p class="s">Riposo ${fmtN(q.c.bmr)} + attività ${fmtN(q.att.oggi-q.c.bmr)}${q.oggi?" finora":""}</p>`:""}
-    ${q.cg?`<p class="s">Google Health segna ${fmtN(g.kcalG)} kcal, ${fmtN(q.cg.lordo)} di attività: ne conto il ${Math.round(q.cg.k*100)}%, perché di solito il polso sovrastima.</p>`:""}
+    ${q.cg?`<p class="s">Google Health segna ${fmtN(g.kcalG)} kcal, ${fmtN(q.cg.lordo)} di attività${q.cg.k<.97?`: ne conto il ${Math.round(q.cg.k*100)}%, perché di solito il polso sovrastima`:""}.</p>`:""}
     ${q.att&&q.att.oggi!=null?`<p class="s">Totale ${fmtN(q.att.oggi)} kcal${q.oggi?" finora":""}, la tua media è ${fmtN(q.att.media)}. ${q.extra?`<b>+${fmtN(q.extra)} kcal al target</b>`:"Il target sale quando superi la media"}.</p>`:""}
     ${g.fontiKcal&&g.fontiKcal.length?`<details class="s fonti"><summary>Calorie scritte in Salute da ogni app</summary>${g.fontiKcal.map(f=>`<p class="s">${esc(nomeApp(f[0]))}: attive ${fmtN(f[1])}, totali ${fmtN(f[2])}</p>`).join("")}</details>`:""}
     <div class="macro">${mr("Proteine",g.prot,obj.prot)}${mr("Carboidrati",g.carb,q.mac&&q.mac.carb)}${mr("Grassi",g.gras,q.mac&&q.mac.gras)}</div></section>`}
@@ -968,7 +968,7 @@ function renderOggi(){
     try{await navigator.clipboard.writeText(t);m.className="msg";m.textContent="Copiato. Ora incollalo nel thread dell'assistente."}catch(e){await sendText(t,m,null)}});
   const hcGo=document.getElementById("hcGo");
   if(hcGo){hcGo.onclick=async()=>{const m=document.getElementById("hcMsg");hcGo.disabled=true;m.className="msg";m.textContent="Lettura da Connessione Salute…";
-      try{const first=!LS.get("hc-on",false);const r=await hcSync(first||LS.get("hc-pasti",0)<3?30:7,first);keep();const m2=document.getElementById("hcMsg");m2.className="msg";m2.textContent=`Aggiornati ${r.n} giorni.`}
+      try{const first=!LS.get("hc-on",false);const r=await hcSync(first||LS.get("hc-pasti",0)<4?30:7,first);keep();const m2=document.getElementById("hcMsg");m2.className="msg";m2.textContent=`Aggiornati ${r.n} giorni.`}
       catch(e){m.className="msg err";m.textContent=String(e&&e.message||e);hcGo.disabled=false}};
     document.getElementById("hcSet").onclick=()=>Health.openHealthConnectSettings().catch(()=>{})}
   document.getElementById("fImp").onchange=async ev=>{const fs=[...ev.target.files];if(!fs.length)return;const m=document.getElementById("iMsg");
@@ -1172,10 +1172,10 @@ async function hcSync(nDays,ask){
     Object.entries(by).forEach(([d,v])=>at(d,"kcalAll",Math.round(v)))}catch(e){}}
   for(const [d,v] of Object.entries(days)){Object.entries(v).forEach(([k,x])=>setField(d,k,x,"salute"))}
   if(att)contaAttivita(att,days);
-  saveGiorni();LS.set("hc-ultimo",Date.now());if(nDays>=30)LS.set("hc-pasti",3);
+  saveGiorni();LS.set("hc-ultimo",Date.now());if(nDays>=30)LS.set("hc-pasti",4);
   return {n:Object.keys(days).length,tipi:[...ok]};
 }
-async function hcAuto(){if(!Health||!LS.get("hc-on",false))return;const last=LS.get("hc-ultimo",0),tutti=LS.get("hc-pasti",0)<3;if(!tutti&&Date.now()-last<10*60e3)return;
+async function hcAuto(){if(!Health||!LS.get("hc-on",false))return;const last=LS.get("hc-ultimo",0),tutti=LS.get("hc-pasti",0)<4;if(!tutti&&Date.now()-last<10*60e3)return;
   try{await hcSync(tutti?30:Math.min(30,Math.ceil((Date.now()-last)/864e5)+2),false);if((location.hash||"")==="#oggi"){const y=window.scrollY;renderOggi();window.scrollTo(0,y)}}catch(e){}}
 async function nativeShareText(t){if(!ShareP)return false;try{await ShareP.share({text:t});return true}catch(e){return !/cancel/i.test(String(e&&e.message||e))?false:null}}
 async function nativeSaveBackup(json,name){

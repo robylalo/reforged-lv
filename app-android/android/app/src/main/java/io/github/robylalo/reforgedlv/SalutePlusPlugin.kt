@@ -15,7 +15,6 @@ import androidx.health.connect.client.records.SleepSessionRecord
 import androidx.health.connect.client.records.StepsRecord
 import androidx.health.connect.client.records.TotalCaloriesBurnedRecord
 import androidx.health.connect.client.records.WeightRecord
-import androidx.health.connect.client.records.metadata.DataOrigin
 import androidx.health.connect.client.request.AggregateGroupByPeriodRequest
 import androidx.health.connect.client.request.AggregateRequest
 import androidx.health.connect.client.request.ReadRecordsRequest
@@ -111,23 +110,34 @@ class SalutePlusPlugin : Plugin() {
                         days.put(o)
                     }
                 }
-                // Totale del giorno scritto dal tracker: se il telefono ha la precedenza, il totale di Salute lo ignora.
+                // Totale del giorno scritto dal tracker, sommando le sue registrazioni: l'aggregato di Salute, anche filtrato
+                // per app, ricalcola il totale dal metabolismo di base e dalle calorie attive del telefono.
                 val tracker = JSArray()
+                val burned = ArrayList<TotalCaloriesBurnedRecord>()
                 if (pTotal in granted) try {
-                    client.aggregateGroupByPeriod(
-                        AggregateGroupByPeriodRequest(
-                            setOf(TotalCaloriesBurnedRecord.ENERGY_TOTAL), range, Period.ofDays(1), setOf(DataOrigin(TRACKER))
+                    var token: String? = null
+                    do {
+                        val page = client.readRecords(
+                            ReadRecordsRequest(TotalCaloriesBurnedRecord::class, range, pageSize = 5000, pageToken = token)
                         )
-                    ).forEach { b ->
-                        b.result[TotalCaloriesBurnedRecord.ENERGY_TOTAL]?.let {
-                            val o = JSObject()
-                            o.put("data", b.startTime.toLocalDate().toString())
-                            o.put("kcal", it.inKilocalories)
-                            tracker.put(o)
-                        }
+                        page.records.filterTo(burned) { it.metadata.dataOrigin.packageName == TRACKER }
+                        token = page.pageToken
+                    } while (!token.isNullOrEmpty())
+                    val sums = sortedMapOf<String, Double>()
+                    burned.forEach {
+                        val zone = it.startZoneOffset ?: ZoneId.systemDefault().rules.getOffset(it.startTime)
+                        val day = it.startTime.atOffset(zone).toLocalDate().toString()
+                        sums[day] = (sums[day] ?: 0.0) + it.energy.inKilocalories
+                    }
+                    sums.forEach { (day, kcal) ->
+                        val o = JSObject()
+                        o.put("data", day)
+                        o.put("kcal", kcal)
+                        tracker.put(o)
                     }
                 } catch (e: Exception) {
                     // Senza il tracker resta il totale di Salute.
+                    burned.clear()
                 }
                 // Pasti divisi per app: se due app scrivono lo stesso pasto, la somma di Salute lo conta due volte.
                 val meals = JSArray()
@@ -188,11 +198,12 @@ class SalutePlusPlugin : Plugin() {
                             if (pTotal in granted) wanted.add(TotalCaloriesBurnedRecord.ENERGY_TOTAL)
                             val sums = if (wanted.isEmpty() || !r.endTime.isAfter(r.startTime)) null
                                 else client.aggregate(AggregateRequest(wanted, window))
-                            // le calorie che la stessa app dell'attività ha scritto in quell'intervallo
-                            val own = if (pTotal !in granted || !r.endTime.isAfter(r.startTime)) null
-                                else client.aggregate(
-                                    AggregateRequest(setOf(TotalCaloriesBurnedRecord.ENERGY_TOTAL), window, setOf(r.metadata.dataOrigin))
-                                )[TotalCaloriesBurnedRecord.ENERGY_TOTAL]
+                            // le calorie del tracker in quell'intervallo, in proporzione alla parte di registrazione che ci cade
+                            val own = burned.sumOf { t ->
+                                val span = t.endTime.toEpochMilli() - t.startTime.toEpochMilli()
+                                val common = minOf(t.endTime, r.endTime).toEpochMilli() - maxOf(t.startTime, r.startTime).toEpochMilli()
+                                if (span > 0 && common > 0) t.energy.inKilocalories * common / span else 0.0
+                            }
                             val zone = r.startZoneOffset ?: ZoneId.systemDefault().rules.getOffset(r.startTime)
                             val (name, met) = kind(r.exerciseType)
                             val o = JSObject()
@@ -204,7 +215,7 @@ class SalutePlusPlugin : Plugin() {
                             o.put("app", r.metadata.dataOrigin.packageName)
                             sums?.get(ActiveCaloriesBurnedRecord.ACTIVE_CALORIES_TOTAL)?.let { o.put("attive", it.inKilocalories) }
                             sums?.get(TotalCaloriesBurnedRecord.ENERGY_TOTAL)?.let { o.put("totali", it.inKilocalories) }
-                            own?.let { o.put("sue", it.inKilocalories) }
+                            if (own > 0) o.put("sue", own)
                             sessions.put(o)
                         }
                         token = page.pageToken
