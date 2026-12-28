@@ -95,19 +95,29 @@ textarea.note-in{min-height:64px;resize:vertical}
 .log .val b{font-family:var(--display);font-size:24px;line-height:1;white-space:nowrap}
 .log .val b i{font:500 12px var(--body);color:var(--muted);margin-left:2px}
 .log .su{color:var(--accent);font-weight:600}
-.log .frec{color:var(--muted);font-size:18px;transition:transform .15s}.log details[open] .frec{transform:rotate(90deg)}
 .log .in{padding:0 12px 12px;display:grid;gap:10px}
 .log svg{display:block;overflow:visible}
 .log svg.gr{width:100%;height:auto}
 .log svg text{font:500 11px var(--body);fill:var(--muted);font-variant-numeric:tabular-nums}
-.log svg text.pv{font-weight:600;font-size:12px;fill:var(--fg)}
+.log svg text.pv{font-weight:600;paint-order:stroke;stroke:var(--pieno,var(--card));stroke-width:4px;stroke-linejoin:round;font-size:12px;fill:var(--fg)}
 .log table{width:100%;border-collapse:collapse;font-size:14px;font-variant-numeric:tabular-nums}
 .log td,.log th{padding:7px 0;text-align:left;vertical-align:top;border-top:1px solid var(--line)}
 .log th{font-size:12px;font-weight:600;color:var(--muted);border-top:none;padding-top:0}
 .log td+td,.log th+th{padding-left:10px}
 .log td:last-child,.log th:last-child{text-align:right;white-space:nowrap}
 .log td.nw{white-space:nowrap}
-.log .gt td:first-child{width:42%}
+#gestD summary{list-style:none;cursor:pointer;display:flex;align-items:baseline;justify-content:space-between;gap:10px}
+#gestD summary::-webkit-details-marker{display:none}
+.gr1{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:4px 8px;align-items:center;padding:8px 0;border-top:1px solid var(--line)}
+.gr1 b{display:block;font-size:14px;font-weight:600}.gr1 small{font-size:12.5px;color:var(--muted)}.gr1 .su{color:var(--accent);font-weight:600}
+.gr1 .msg{grid-column:1/-1}.gr1 .del{color:var(--bad)}.gr1 .del.armed{background:var(--bad);border-color:var(--bad);color:var(--pieno,var(--card))}
+/* firma in fondo a ogni schermata */
+.firma{display:grid;justify-items:center;gap:4px;text-align:center;padding:22px 0 8px;margin-top:10px;border-top:1px solid var(--line);color:var(--muted);font-size:12.5px;line-height:1.5}
+.firma img{width:44px;height:44px;border-radius:11px;margin-bottom:4px}
+.firma b{color:var(--fg);font-size:15px;font-weight:600}
+.firma .lc{font-family:var(--display);font-size:19px;font-weight:600;letter-spacing:.02em;color:var(--fg)}
+.firma .lc i{font-style:normal;color:var(--accent)}
+.firma p{margin:0}
 .log td small{display:block;color:var(--muted);font-size:12.5px}
 .timer{position:fixed;left:0;right:0;bottom:0;z-index:20;background:var(--fg);color:var(--bg);padding:10px max(16px,env(safe-area-inset-right,0px)) calc(10px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px))}
 .timer .in{max-width:640px;margin:0 auto;display:flex;align-items:center;gap:12px}
@@ -251,6 +261,11 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,
 <div class="wrap">
   <main id="view"></main>
   <p class="status" id="status">Archivio: in collegamento…</p>
+  <footer class="firma"><img src="icon-192.png" alt="" width="44" height="44">
+    <b>ReForged LV</b><p>Versione <span id="vers"></span></p>
+    <p class="lc" aria-label="LaloCode"><i>&lt;</i>Lalo<i>Code</i><i>/&gt;</i></p>
+    <p>© 2026 LaloCode. Tutti i diritti riservati.</p>
+    <p>I tuoi dati restano sul telefono. L'app non sostituisce il parere di un medico.</p></footer>
 </div>
 
 <div class="timer" id="timer" hidden>
@@ -343,6 +358,8 @@ const TB=[["L2-G2-05",2,{vincolo:"Ginocchio dx: serve anche a scaldare il ginocc
   ["L2-G2-03",2,{vincolo:"Ginocchio dx: arriva a ginocchio caldo (dopo il leg curl). Il fermo tiene la flessione caricata. Piedi medio-alti."}],
   ["L2-G3-02",2],["L2-G2-06",2],["L2-G3-04",2],["L2-G2-07",1],["L2-G1-05",2],["L2-G2-08",1],["L2-G1-08",1],["L2-G3-06",1],["ADD",2],["CARDIO",15]];
 const TBN=4;
+const VERSIONE="1.35"; // il numero dopo il punto è quello di V in sw.js
+document.getElementById("vers").textContent=VERSIONE;
 /* Panca piana: si scrivono i kg di sole piastre, il bilanciere è sempre indicato a parte. "std" sostituisce il carico della scheda, che è in kg totali. */
 const BAR={"L2-G1-01":{kg:20,std:{carico:"30 kg",riferimento:"30 di piastre 4x8 (9/11)"}}};
 function barTot(e,kg){const b=BAR[e.id],v=parseFloat(String(kg||"").replace(",","."));return b&&!isNaN(v)?String(v+b.kg).replace(".",","):""}
@@ -658,10 +675,9 @@ function linea(a,W,H,m,grande){
     ${lab.map(i=>`<text class="pv" text-anchor="middle" x="${pt[i][0].toFixed(1)}" y="${(pt[i][1]-10).toFixed(1)}">${fmtKg(p[i].v)}</text><text text-anchor="middle" x="${pt[i][0].toFixed(1)}" y="${H-3}">${fmtDate(p[i].data)}</text>`).join("")}</svg>`}
 let logG=null;
 function renderLog(){
-  const el=document.getElementById("log"),vista=LS.get("storico-vista","es");
-  view.querySelectorAll("[data-vista]").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.vista===vista)));
-  if(!sedute.length){el.innerHTML=`<p class="small">Chiudi una seduta da G1, G2, G3 o Total body: qui vedrai l'andamento dei carichi e cosa hai fatto ogni giorno.</p>`;return}
-  if(vista==="gg")renderGiorni(el);else renderEsercizi(el)}
+  const el=document.getElementById("log");
+  if(!sedute.length){el.innerHTML=`<p class="small">Chiudi una seduta da G1, G2, G3 o Total body: qui vedrai l'andamento dei carichi di ogni esercizio.</p>`;return}
+  renderEsercizi(el)}
 function renderEsercizi(el){
   if(!logG)logG=nextDay();
   const ogni=n=>/^(addome|cardio)$/i.test(n);
@@ -671,35 +687,26 @@ function renderEsercizi(el){
   sedute.filter(s=>dn(s.giorno)===logG).forEach(s=>{for(const id in s.ex||{}){const n=nomeEs(id);if(!inScheda.has(n)&&!nomi.includes(n))nomi.push(n)}});
   const tutti=nomi.map(andamento),fatti=tutti.filter(a=>a.p.length),mai=tutti.filter(a=>!a.p.length).map(a=>a.nome);
   el.innerHTML=`<div class="gsel" role="group" aria-label="Giorno della scheda">${[[1,"Push"],[2,"Gambe"],[3,"Dorso"]].map(([n,t])=>`<button type="button" class="chip" data-lg="${n}" aria-pressed="${n===logG}">G${n} ${t}</button>`).join("")}</div>
-    <p class="small">Carico più alto e differenza dalla volta prima. Tocca per grafico e serie.</p>
+    <p class="small">Carico più alto e differenza dalla volta prima. Tocca un esercizio per il grafico.</p>
     ${fatti.map(a=>{const n=a.p.length,o=a.p[n-1],d=scarto(a,o,a.p[n-2]);
       return `<details name="log"><summary><span><b>${esc(a.nome)}</b><small>${fmtDate(o.data)} · ${n===1?"1 volta":n+" volte"}${a.giu?" · meno aiuto è meglio":""}</small></span>
         ${n>1?linea(a,58,26,{l:4,r:5,t:5,b:5}):"<span></span>"}<span class="val"><b>${fmtKg(o.v)}<i>${a.u}</i></b><small>${d?scartoHTML(d):"prima volta"}</small></span></summary>
-        <div class="in">${n>1?linea(a,320,120,{l:20,r:20,t:26,b:30},true):""}
+        <div class="in">${n>1?linea(a,320,120,{l:20,r:20,t:26,b:30},true):`<p class="small">Il grafico compare dalla seconda volta.</p>`}
         <table><thead><tr><th>Data</th><th>${a.u==="min"?"Durata":"Serie"}</th><th>${a.u==="min"?"":"RPE"}</th></tr></thead><tbody>${a.p.slice().reverse().map(o=>`<tr><td class="nw">${fmtDate(o.data)}</td><td>${serieTxt(o)}${o.nota?`<small>${esc(o.nota)}</small>`:""}</td><td>${esc(o.rpe||"")}</td></tr>`).join("")}</tbody></table></div></details>`}).join("")}
     ${mai.length?`<p class="small">Non ancora registrati: ${mai.map(esc).join(", ")}.</p>`:""}`;
   el.querySelectorAll("[data-lg]").forEach(b=>b.onclick=()=>{logG=+b.dataset.lg;renderEsercizi(el)})}
-function renderGiorni(el){
-  const list=sedute.slice().sort((a,b)=>b.data.localeCompare(a.data)||dn(b.giorno)-dn(a.giorno)),cache={};el.innerHTML="";
-  list.forEach((s,i)=>{
-    const ord=exOf(s.giorno).map(e=>e.id),ids=[...new Set(ord.concat(Object.keys(s.ex||{})))],righe=[],salt=[];let serie=0;
-    ids.forEach(id=>{const nome=nomeEs(id),a=cache[nome]||(cache[nome]=andamento(nome)),k=a.p.findIndex(o=>o.key===s.key&&o.id===id);
-      if(k<0){if(ord.includes(id))salt.push(nome);return}
-      const o=a.p[k];if(id!=="BR-CARDIO")serie+=o.sets.length;
-      righe.push(`<tr><td>${esc(nome)}${o.nota?`<small>${esc(o.nota)}</small>`:""}</td><td>${serieTxt(o)}${o.rpe?`<small>RPE ${esc(o.rpe)}</small>`:""}</td><td>${scartoHTML(scarto(a,o,a.p[k-1]))}</td></tr>`)});
-    const n=dn(s.giorno),dolore=[["spalla","spalla"],["ginocchio","ginocchio"]].filter(([k])=>s[k]&&s[k]!=="ok").map(([k,t])=>t+" "+s[k]);
-    const p=document.createElement("details");p.open=i===0;
-    p.innerHTML=`<summary><span><b>${fmtDate(s.data,true)} · ${n===TBN?"Total body":"G"+n+" "+esc(dayTitle(n))}${isShort(s.giorno)?" breve":""}</b><small>${righe.length} esercizi · ${serie} serie${dolore.length?" · "+esc(dolore.join(", ")):""}${s.inviata?"":' · <span class="tag">da inviare</span>'}</small></span><span></span><span class="frec" aria-hidden="true">›</span></summary>
-      <div class="in">${righe.length?`<table class="gt"><thead><tr><th>Esercizio</th><th>Carico × rip</th><th>Diff.</th></tr></thead><tbody>${righe.join("")}</tbody></table>`:'<pre class="sumpre"></pre>'}
-      ${righe.length&&salt.length?`<p class="small">Non fatti: ${salt.map(esc).join(", ")}.</p>`:""}${s.note?`<p class="small">Note: ${esc(s.note)}</p>`:""}
-      <div class="btns"><button class="btn ghost" type="button" data-a="copy">${s.inviata?"Invia di nuovo":"Invia"}</button><button class="btn danger" type="button" data-a="del">Elimina</button></div><p class="msg" aria-live="polite"></p></div>`;
-    const txt=s.testo||summary(s),pre=p.querySelector("pre");if(pre)pre.textContent=txt;
-    const msg=p.querySelector(".msg");
-    p.querySelector('[data-a="copy"]').onclick=async()=>{if(await sendText(txt,msg,null)&&!s.inviata){await markSent([s.key]);const y=window.scrollY;renderStorico();window.scrollTo(0,y)}};
-    const del=p.querySelector('[data-a="del"]');
+/* sedute salvate, una riga ciascuna: solo per rimandare il riepilogo o eliminare */
+function renderGestione(){
+  const el=document.getElementById("gest");if(!el)return;
+  sedute.slice().sort((a,b)=>b.data.localeCompare(a.data)||dn(b.giorno)-dn(a.giorno)).forEach(s=>{
+    const n=dn(s.giorno),p=document.createElement("div");p.className="gr1";
+    p.innerHTML=`<span><b>${fmtDate(s.data,true)}</b><small>${n===TBN?"Total body":"G"+n+" "+esc(dayTitle(n))}${isShort(s.giorno)?" breve":""}${s.inviata?"":' · <span class="su">da inviare</span>'}</small></span><button type="button" class="chip" data-a="copy" aria-label="Invia la seduta del ${fmtDate(s.data)}">Invia</button><button type="button" class="chip del" data-a="del" aria-label="Elimina la seduta del ${fmtDate(s.data)}">Elimina</button><p class="msg" aria-live="polite"></p>`;
+    const msg=p.querySelector(".msg"),del=p.querySelector('[data-a="del"]');
+    const dopo=()=>{const y=window.scrollY;renderStorico();document.getElementById("gestD").open=true;window.scrollTo(0,y)};
+    p.querySelector('[data-a="copy"]').onclick=async()=>{if(await sendText(s.testo||summary(s),msg,null)&&!s.inviata){await markSent([s.key]);dopo()}};
     del.onclick=async()=>{if(!del.classList.contains("armed")){del.classList.add("armed");del.textContent="Conferma";setTimeout(()=>{if(del.isConnected){del.classList.remove("armed");del.textContent="Elimina"}},4000);return}
       sedute=sedute.filter(x=>x.key!==s.key);LS.set("sedute-locali",db?[]:sedute);
-      if(db){try{await db.doc("sedute/"+s.key).delete()}catch(e){}}renderStorico()};
+      if(db){try{await db.doc("sedute/"+s.key).delete()}catch(e){}}dopo()};
     el.appendChild(p)})}
 
 /* ---------- storico ---------- */
@@ -711,12 +718,12 @@ function renderStorico(){
       <p class="small">Sedute chiuse ma non ancora inviate. Un tocco le manda tutte insieme, dalla più vecchia.</p>
       <button class="btn" type="button" id="bPend">Invia tutte (${pend.length})</button><p class="msg" id="pendMsg" aria-live="polite"></p>
       <textarea class="out" id="pendOut" readonly hidden aria-label="Testo delle sedute da inviare"></textarea></section>`:""})()}
-    <div class="seg" role="group" aria-label="Vista dello storico"><button type="button" data-vista="es">Esercizi</button><button type="button" data-vista="gg">Giorni</button></div>
     <div class="log" id="log"></div>
     ${counterPanel()}
     <section class="panel"><h2>Presenza dimenticata?</h2><p class="small">Aggiungi un giorno in cui ti sei allenato di sicuro, anche prima di ottobre, se non l'hai chiuso nell'app.</p>
       <div class="addp"><input type="date" id="pDate" value="${today()}" aria-label="Data presenza"><button class="btn ghost" type="button" id="pAdd">Aggiungi</button></div>
       <p class="msg" id="pMsg" aria-live="polite"></p></section>
+    ${list.length?`<details class="panel" id="gestD"><summary><h2>Sedute salvate</h2><span class="small">${list.length} · invia o elimina</span></summary><div id="gest"></div></details>`:""}
     <section class="panel"><h2>Scheda</h2>
       <p class="small">In uso: <b>${esc(scheda.scheda||"?")}</b> · ${esc(scheda.fonte||"")} · ${(scheda.esercizi||[]).length} esercizi.</p>
       <label class="btn ghost" for="fJson" style="display:flex;align-items:center;justify-content:center">Carica nuova scheda (.json)</label>
@@ -735,8 +742,7 @@ function renderStorico(){
     const t=`Sedute da registrare: ${pend.length}\n\n`+pend.map(x=>x.testo||summary(x)).join("\n\n———\n\n");
     const out=document.getElementById("pendOut"),m=document.getElementById("pendMsg");out.value=t;out.hidden=false;
     if(await sendText(t,m,out)){await markSent(pend.map(x=>x.key));bPend.disabled=true;bPend.textContent="Inviate"}};
-  view.querySelectorAll("[data-vista]").forEach(b=>b.onclick=()=>{LS.set("storico-vista",b.dataset.vista);renderLog()});
-  renderLog();
+  renderLog();renderGestione();
   view.querySelectorAll("[data-year]").forEach(b=>b.onclick=()=>{openYear=openYear===b.dataset.year?null:b.dataset.year;const y=window.scrollY;renderStorico();window.scrollTo(0,y)});
   document.getElementById("pAdd").onclick=async()=>{const v=document.getElementById("pDate").value;const m=document.getElementById("pMsg");
     if(!v||v<START||v>today()){m.className="msg err";m.textContent="Scegli una data passata.";return}
