@@ -15,8 +15,8 @@ import androidx.health.connect.client.records.SleepSessionRecord
 import androidx.health.connect.client.records.StepsRecord
 import androidx.health.connect.client.records.TotalCaloriesBurnedRecord
 import androidx.health.connect.client.records.WeightRecord
+import androidx.health.connect.client.records.metadata.DataOrigin
 import androidx.health.connect.client.request.AggregateGroupByPeriodRequest
-import androidx.health.connect.client.request.AggregateRequest
 import androidx.health.connect.client.request.ReadRecordsRequest
 import androidx.health.connect.client.time.TimeRangeFilter
 import com.getcapacitor.JSArray
@@ -26,11 +26,9 @@ import com.getcapacitor.PluginCall
 import com.getcapacitor.PluginMethod
 import com.getcapacitor.annotation.ActivityCallback
 import com.getcapacitor.annotation.CapacitorPlugin
-import java.time.Instant
 import java.time.LocalDate
 import java.time.Period
 import java.time.ZoneId
-import java.time.ZoneOffset
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -49,9 +47,9 @@ class SalutePlusPlugin : Plugin() {
     private val pLean = HealthPermission.getReadPermission(LeanBodyMassRecord::class)
     private val pExercise = HealthPermission.getReadPermission(ExerciseSessionRecord::class)
     private val pActive = HealthPermission.getReadPermission(ActiveCaloriesBurnedRecord::class)
+    private val pSteps = HealthPermission.getReadPermission(StepsRecord::class)
     private val permissions = setOf(
-        pExercise, pActive, pNutrition, pTotal, pFat, pLean,
-        HealthPermission.getReadPermission(StepsRecord::class),
+        pExercise, pActive, pSteps, pNutrition, pTotal, pFat, pLean,
         HealthPermission.getReadPermission(SleepSessionRecord::class),
         HealthPermission.getReadPermission(HydrationRecord::class),
         HealthPermission.getReadPermission(WeightRecord::class)
@@ -98,7 +96,6 @@ class SalutePlusPlugin : Plugin() {
                     metrics.add(NutritionRecord.TOTAL_CARBOHYDRATE_TOTAL)
                     metrics.add(NutritionRecord.TOTAL_FAT_TOTAL)
                 }
-                if (pTotal in granted) metrics.add(TotalCaloriesBurnedRecord.ENERGY_TOTAL)
                 val days = JSArray()
                 if (metrics.isNotEmpty()) {
                     client.aggregateGroupByPeriod(AggregateGroupByPeriodRequest(metrics, range, Period.ofDays(1))).forEach { b ->
@@ -106,13 +103,13 @@ class SalutePlusPlugin : Plugin() {
                         o.put("data", b.startTime.toLocalDate().toString())
                         b.result[NutritionRecord.TOTAL_CARBOHYDRATE_TOTAL]?.let { o.put("carb", it.inGrams) }
                         b.result[NutritionRecord.TOTAL_FAT_TOTAL]?.let { o.put("gras", it.inGrams) }
-                        b.result[TotalCaloriesBurnedRecord.ENERGY_TOTAL]?.let { o.put("kcalOut", it.inKilocalories) }
                         days.put(o)
                     }
                 }
-                // Totale del giorno scritto dal tracker, sommando le sue registrazioni: l'aggregato di Salute, anche filtrato
-                // per app, ricalcola il totale dal metabolismo di base e dalle calorie attive del telefono.
+                // Movimento: solo il tracker, mai il contapassi del telefono. Le calorie si sommano registrazione per registrazione,
+                // perché l'aggregato di Salute, anche filtrato per app, le ricalcola con le calorie attive del telefono.
                 val tracker = JSArray()
+                var trackerOk = false
                 val burned = ArrayList<TotalCaloriesBurnedRecord>()
                 if (pTotal in granted) try {
                     var token: String? = null
@@ -135,9 +132,29 @@ class SalutePlusPlugin : Plugin() {
                         o.put("kcal", kcal)
                         tracker.put(o)
                     }
+                    trackerOk = true
                 } catch (e: Exception) {
-                    // Senza il tracker resta il totale di Salute.
+                    // L'app tiene i valori già letti.
                     burned.clear()
+                }
+                val steps = JSArray()
+                var stepsOk = false
+                if (pSteps in granted) try {
+                    client.aggregateGroupByPeriod(
+                        AggregateGroupByPeriodRequest(
+                            setOf(StepsRecord.COUNT_TOTAL), range, Period.ofDays(1), setOf(DataOrigin(TRACKER))
+                        )
+                    ).forEach { b ->
+                        b.result[StepsRecord.COUNT_TOTAL]?.let {
+                            val o = JSObject()
+                            o.put("data", b.startTime.toLocalDate().toString())
+                            o.put("passi", it)
+                            steps.put(o)
+                        }
+                    }
+                    stepsOk = true
+                } catch (e: Exception) {
+                    // Come sopra.
                 }
                 // Pasti divisi per app: se due app scrivono lo stesso pasto, la somma di Salute lo conta due volte.
                 val meals = JSArray()
@@ -182,7 +199,7 @@ class SalutePlusPlugin : Plugin() {
                         meals.put(o)
                     }
                 }
-                // Attività registrate, con le calorie che Salute ha in quell'intervallo: se mancano, l'app le stima da tipo e durata.
+                // Attività registrate dal tracker, con le sue calorie in quell'intervallo: se mancano, l'app le stima da tipo e durata.
                 val sessions = JSArray()
                 var sessionsOk = false
                 if (pExercise in granted) try {
@@ -191,13 +208,7 @@ class SalutePlusPlugin : Plugin() {
                         val page = client.readRecords(
                             ReadRecordsRequest(ExerciseSessionRecord::class, range, pageToken = token)
                         )
-                        page.records.forEach { r ->
-                            val window = TimeRangeFilter.between(r.startTime, r.endTime)
-                            val wanted = mutableSetOf<AggregateMetric<*>>()
-                            if (pActive in granted) wanted.add(ActiveCaloriesBurnedRecord.ACTIVE_CALORIES_TOTAL)
-                            if (pTotal in granted) wanted.add(TotalCaloriesBurnedRecord.ENERGY_TOTAL)
-                            val sums = if (wanted.isEmpty() || !r.endTime.isAfter(r.startTime)) null
-                                else client.aggregate(AggregateRequest(wanted, window))
+                        page.records.filter { it.metadata.dataOrigin.packageName == TRACKER }.forEach { r ->
                             // le calorie del tracker in quell'intervallo, in proporzione alla parte di registrazione che ci cade
                             val own = burned.sumOf { t ->
                                 val span = t.endTime.toEpochMilli() - t.startTime.toEpochMilli()
@@ -212,9 +223,6 @@ class SalutePlusPlugin : Plugin() {
                             o.put("a", r.endTime.toEpochMilli())
                             o.put("tipo", name)
                             o.put("met", met)
-                            o.put("app", r.metadata.dataOrigin.packageName)
-                            sums?.get(ActiveCaloriesBurnedRecord.ACTIVE_CALORIES_TOTAL)?.let { o.put("attive", it.inKilocalories) }
-                            sums?.get(TotalCaloriesBurnedRecord.ENERGY_TOTAL)?.let { o.put("totali", it.inKilocalories) }
                             if (own > 0) o.put("sue", own)
                             sessions.put(o)
                         }
@@ -223,48 +231,6 @@ class SalutePlusPlugin : Plugin() {
                     sessionsOk = true
                 } catch (e: Exception) {
                     // Senza le attività restano comunque validi pasti, calorie e misure.
-                }
-                // Calorie per app negli ultimi 3 giorni: il totale di Salute sceglie una sola fonte, qui si vede cosa scrive ognuna.
-                val sources = JSArray()
-                try {
-                    val first = maxOf(from, to.minusDays(2))
-                    val recent = TimeRangeFilter.between(first.atStartOfDay(), to.plusDays(1).atStartOfDay())
-                    val sums = sortedMapOf<String, DoubleArray>()
-                    fun addTo(app: String, start: Instant, offset: ZoneOffset?, i: Int, kcal: Double) {
-                        val zone = offset ?: ZoneId.systemDefault().rules.getOffset(start)
-                        val day = start.atOffset(zone).toLocalDate().toString()
-                        sums.getOrPut("$day|$app") { DoubleArray(2) }[i] += kcal
-                    }
-                    if (pActive in granted) {
-                        var token: String? = null
-                        do {
-                            val page = client.readRecords(
-                                ReadRecordsRequest(ActiveCaloriesBurnedRecord::class, recent, pageSize = 5000, pageToken = token)
-                            )
-                            page.records.forEach { addTo(it.metadata.dataOrigin.packageName, it.startTime, it.startZoneOffset, 0, it.energy.inKilocalories) }
-                            token = page.pageToken
-                        } while (!token.isNullOrEmpty())
-                    }
-                    if (pTotal in granted) {
-                        var token: String? = null
-                        do {
-                            val page = client.readRecords(
-                                ReadRecordsRequest(TotalCaloriesBurnedRecord::class, recent, pageSize = 5000, pageToken = token)
-                            )
-                            page.records.forEach { addTo(it.metadata.dataOrigin.packageName, it.startTime, it.startZoneOffset, 1, it.energy.inKilocalories) }
-                            token = page.pageToken
-                        } while (!token.isNullOrEmpty())
-                    }
-                    sums.forEach { (k, v) ->
-                        val o = JSObject()
-                        o.put("data", k.substringBefore('|'))
-                        o.put("app", k.substringAfter('|'))
-                        o.put("attive", v[0])
-                        o.put("totali", v[1])
-                        sources.put(o)
-                    }
-                } catch (e: Exception) {
-                    // Solo informativo: senza queste righe il resto della lettura vale comunque.
                 }
                 val body = JSArray()
                 fun add(k: String, time: String, v: Double) {
@@ -286,8 +252,8 @@ class SalutePlusPlugin : Plugin() {
                 out.put("giorni", days)
                 out.put("corpo", body)
                 out.put("pasti", meals)
-                out.put("fontiKcal", sources)
-                out.put("tracker", tracker)
+                if (trackerOk) out.put("tracker", tracker)
+                if (stepsOk) out.put("passi", steps)
                 if (sessionsOk) out.put("sedute", sessions)
                 call.resolve(out)
             } catch (e: Exception) {
