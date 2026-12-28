@@ -808,6 +808,7 @@ function percorso(d,q){
   else if(trP&&trP.v<=-.5)v="Il peso scende"+(trM?" e la massa magra tiene":"")+": sei sulla strada giusta.";
   else if(trP&&Math.abs(trP.v)<.5&&(!trV||trV.v>-1)&&(!trBf||trBf.v>-.5))v="Peso fermo da settimane: conta più del diario. "+(q.alPavimento?"Aggiungi circa 3000 passi al giorno":"Togli 100-150 kcal al giorno oppure aggiungi circa 3000 passi")+", e ricontrolla tra 2 settimane.";
   return {hi:tappa(hi),lo:tappa(lo),pace,usa,fmtQ,f1,trBf,trP,trV,trM,v}}
+function nomeApp(p){return {"com.fitbit.FitbitMobile":"Google Health (Fitbit)","com.google.android.apps.fitness":"Google Fit","com.google.android.gms":"Google Play Services","com.sec.android.app.shealth":"Samsung Health","com.withings.wiscale2":"Withings","com.myfitnesspal.android":"MyFitnessPal","android":"Telefono (Android)"}[p]||p}
 function bilancioHTML(d,q){
   const g=gday(d);
   if(q.target==null)return `<section class="tile wide"><div class="k"><span>Bilancio calorico</span></div><p class="s">Servono <b>peso</b> e <b>massa grassa</b>: arrivano dalla bilancia tramite Salute, oppure scrivili in "Correggi a mano", in fondo.</p></section>`;
@@ -820,7 +821,9 @@ function bilancioHTML(d,q){
   return `<section class="tile wide bil ${q.bil>0?"over":""}"><div class="k"><span>Bilancio calorico</span><i>target ${fmtN(q.target)} kcal</i></div>
     <div class="v">${big}</div>${meter(g.kcalIn,q.target)}<p class="s">${sub}</p>
     <p class="s">Mangiate ${g.kcalIn!=null?fmtN(g.kcalIn):"—"} · consumo ${q.oggi?"previsto":"stimato"} ${q.consumo!=null?fmtN(q.consumo):"—"}${q.cor?" (corretto col tuo peso)":""}</p>
-    ${q.att&&q.att.oggi!=null?`<p class="s">Attività: ${fmtN(q.att.oggi)} kcal consumate${q.oggi?" finora":""}, media ${fmtN(q.att.media)}. ${q.extra?`<b>+${fmtN(q.extra)} kcal al target</b>`:"Il target sale quando superi la media"}.</p>`:""}
+    ${q.c&&g.kcalOut>q.c.bmr?`<p class="s">Da Salute: riposo ${fmtN(q.c.bmr)} + attività ${fmtN(g.kcalOut-q.c.bmr)}${q.oggi?" finora":""}</p>`:""}
+    ${q.att&&q.att.oggi!=null?`<p class="s">Totale ${fmtN(q.att.oggi)} kcal${q.oggi?" finora":""}, la tua media è ${fmtN(q.att.media)}. ${q.extra?`<b>+${fmtN(q.extra)} kcal al target</b>`:"Il target sale quando superi la media"}.</p>`:""}
+    ${g.fontiKcal&&g.fontiKcal.length?`<details class="s"><summary>Calorie scritte in Salute da ogni app</summary>${g.fontiKcal.map(f=>`<p class="s">${esc(nomeApp(f[0]))}: attive ${fmtN(f[1])}, totali ${fmtN(f[2])}</p>`).join("")}</details>`:""}
     <div class="macro">${mr("Proteine",g.prot,obj.prot)}${mr("Carboidrati",g.carb,q.mac&&q.mac.carb)}${mr("Grassi",g.gras,q.mac&&q.mac.gras)}</div></section>`}
 /* testo della giornata da mandare all'assistente nella chat del progetto */
 /* testo per l'assistente: medie, una riga per giorno, sedute con i carichi */
@@ -834,7 +837,7 @@ function testoPeriodo(n){const t=today(),ds=[];for(let i=n-1;i>=0;i--)ds.push(ad
   if(Object.keys(fo).length)r.push("App dei pasti in Salute: "+Object.entries(fo).map(([a,x])=>`${a} ${x.g} gg, media ${Math.round(x.k/x.g)} kcal, ${x.v} voci, usata ${x.u} gg`).join(" · "));
   r.push("");
   for(const d of ds){const g=gday(d),o=[],add=(l,k,u)=>{if(g[k]!=null)o.push(`${l} ${v1(g[k])}${u||""}`)};
-    add("kcal","kcalIn");add("P","prot");add("C","carb");add("G","gras");add("consumate","kcalOut");if(g.att&&g.att.length)o.push("attività "+g.att.map(a=>`${a[0]} ${a[1]}' ${a[2]} kcal${a[3]?" stimate":""}`).join(", "));else add("allenamento","kcalAll"," kcal");add("passi","passi");
+    add("kcal","kcalIn");add("P","prot");add("C","carb");add("G","gras");add("consumate","kcalOut");if(g.fontiKcal)o.push("kcal per app "+g.fontiKcal.map(f=>`${nomeApp(f[0])} attive ${f[1]} totali ${f[2]}`).join(", "));if(g.att&&g.att.length)o.push("attività "+g.att.map(a=>`${a[0]} ${a[1]}' ${a[2]} kcal${a[3]?" stimate":""}`).join(", "));else add("allenamento","kcalAll"," kcal");add("passi","passi");
     if(g.sonno!=null)o.push("sonno "+fmtSonno(g.sonno));add("acqua","acqua"," ml");add("peso","peso"," kg");add("grasso","bf","%");add("muscolo","musc"," kg");add("magra","magra"," kg");add("vita","vita"," cm");
     if(o.length)r.push(`${fmtDate(d)}${d===t?" (in corso)":""}: ${o.join(" · ")}`)}
   const se=sedute.filter(x=>x.data>=ds[0]&&x.data<=t).sort((a,b)=>a.data.localeCompare(b.data));
@@ -1141,6 +1144,8 @@ async function hcSync(nDays,ask){
     (r.giorni||[]).forEach(x=>{for(const k of ["carb","gras","kcalOut"])if(x[k]>0)at(x.data,k,Math.round(x[k]))});
     /* pasti: una sola app per giorno, MyFitnessPal se c'è, altrimenti quella con più kcal. La somma di Salute conta due volte i pasti ricopiati da un'altra app */
     att=r.sedute||null;
+    const fk={};(r.fontiKcal||[]).forEach(x=>(fk[x.data]=fk[x.data]||[]).push([x.app,Math.round(x.attive),Math.round(x.totali)]));
+    for(const [dd,l] of Object.entries(fk))(giorni[dd]=giorni[dd]||{}).fontiKcal=l;
     const pg={};(r.pasti||[]).forEach(x=>(pg[x.data]=pg[x.data]||[]).push(x));
     for(const [dd,l] of Object.entries(pg)){const s=l.filter(x=>x.kcalIn>0).sort((a,b)=>/myfitnesspal/i.test(b.app)-/myfitnesspal/i.test(a.app)||b.kcalIn-a.kcalIn);if(!s.length)continue;
       for(const k of ["kcalIn","prot","carb","gras"]){if(days[dd])delete days[dd][k];if(s[0][k]>0)at(dd,k,Math.round(s[0][k]))}

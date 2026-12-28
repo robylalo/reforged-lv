@@ -26,9 +26,11 @@ import com.getcapacitor.PluginCall
 import com.getcapacitor.PluginMethod
 import com.getcapacitor.annotation.ActivityCallback
 import com.getcapacitor.annotation.CapacitorPlugin
+import java.time.Instant
 import java.time.LocalDate
 import java.time.Period
 import java.time.ZoneId
+import java.time.ZoneOffset
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -186,6 +188,48 @@ class SalutePlusPlugin : Plugin() {
                 } catch (e: Exception) {
                     // Senza le attività restano comunque validi pasti, calorie e misure.
                 }
+                // Calorie per app negli ultimi 3 giorni: il totale di Salute sceglie una sola fonte, qui si vede cosa scrive ognuna.
+                val sources = JSArray()
+                try {
+                    val first = maxOf(from, to.minusDays(2))
+                    val recent = TimeRangeFilter.between(first.atStartOfDay(), to.plusDays(1).atStartOfDay())
+                    val sums = sortedMapOf<String, DoubleArray>()
+                    fun addTo(app: String, start: Instant, offset: ZoneOffset?, i: Int, kcal: Double) {
+                        val zone = offset ?: ZoneId.systemDefault().rules.getOffset(start)
+                        val day = start.atOffset(zone).toLocalDate().toString()
+                        sums.getOrPut("$day|$app") { DoubleArray(2) }[i] += kcal
+                    }
+                    if (pActive in granted) {
+                        var token: String? = null
+                        do {
+                            val page = client.readRecords(
+                                ReadRecordsRequest(ActiveCaloriesBurnedRecord::class, recent, pageSize = 5000, pageToken = token)
+                            )
+                            page.records.forEach { addTo(it.metadata.dataOrigin.packageName, it.startTime, it.startZoneOffset, 0, it.energy.inKilocalories) }
+                            token = page.pageToken
+                        } while (!token.isNullOrEmpty())
+                    }
+                    if (pTotal in granted) {
+                        var token: String? = null
+                        do {
+                            val page = client.readRecords(
+                                ReadRecordsRequest(TotalCaloriesBurnedRecord::class, recent, pageSize = 5000, pageToken = token)
+                            )
+                            page.records.forEach { addTo(it.metadata.dataOrigin.packageName, it.startTime, it.startZoneOffset, 1, it.energy.inKilocalories) }
+                            token = page.pageToken
+                        } while (!token.isNullOrEmpty())
+                    }
+                    sums.forEach { (k, v) ->
+                        val o = JSObject()
+                        o.put("data", k.substringBefore('|'))
+                        o.put("app", k.substringAfter('|'))
+                        o.put("attive", v[0])
+                        o.put("totali", v[1])
+                        sources.put(o)
+                    }
+                } catch (e: Exception) {
+                    // Solo informativo: senza queste righe il resto della lettura vale comunque.
+                }
                 val body = JSArray()
                 fun add(k: String, time: String, v: Double) {
                     val o = JSObject()
@@ -206,6 +250,7 @@ class SalutePlusPlugin : Plugin() {
                 out.put("giorni", days)
                 out.put("corpo", body)
                 out.put("pasti", meals)
+                out.put("fontiKcal", sources)
                 if (sessionsOk) out.put("sedute", sessions)
                 call.resolve(out)
             } catch (e: Exception) {
