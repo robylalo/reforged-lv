@@ -7,6 +7,8 @@ import androidx.health.connect.client.aggregate.AggregateMetric
 import androidx.health.connect.client.permission.HealthPermission
 import androidx.health.connect.client.records.ActiveCaloriesBurnedRecord
 import androidx.health.connect.client.records.BodyFatRecord
+import androidx.health.connect.client.records.BodyWaterMassRecord
+import androidx.health.connect.client.records.BoneMassRecord
 import androidx.health.connect.client.records.ExerciseSessionRecord
 import androidx.health.connect.client.records.HydrationRecord
 import androidx.health.connect.client.records.LeanBodyMassRecord
@@ -34,7 +36,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 
-/** Quello che @capgo/capacitor-health non legge: macro, calorie totali per giorno, massa magra. Sola lettura. */
+/** Quello che @capgo/capacitor-health non legge: macro, calorie totali per giorno, massa magra, osso, acqua corporea. Sola lettura. */
 @CapacitorPlugin(name = "SalutePlus")
 class SalutePlusPlugin : Plugin() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
@@ -44,11 +46,13 @@ class SalutePlusPlugin : Plugin() {
     private val pTotal = HealthPermission.getReadPermission(TotalCaloriesBurnedRecord::class)
     private val pFat = HealthPermission.getReadPermission(BodyFatRecord::class)
     private val pLean = HealthPermission.getReadPermission(LeanBodyMassRecord::class)
+    private val pBone = HealthPermission.getReadPermission(BoneMassRecord::class)
+    private val pWater = HealthPermission.getReadPermission(BodyWaterMassRecord::class)
     private val pExercise = HealthPermission.getReadPermission(ExerciseSessionRecord::class)
     private val pActive = HealthPermission.getReadPermission(ActiveCaloriesBurnedRecord::class)
     private val pSteps = HealthPermission.getReadPermission(StepsRecord::class)
     private val permissions = setOf(
-        pExercise, pActive, pSteps, pNutrition, pTotal, pFat, pLean,
+        pExercise, pActive, pSteps, pNutrition, pTotal, pFat, pLean, pBone, pWater,
         HealthPermission.getReadPermission(SleepSessionRecord::class),
         HealthPermission.getReadPermission(HydrationRecord::class),
         HealthPermission.getReadPermission(WeightRecord::class)
@@ -271,6 +275,15 @@ class SalutePlusPlugin : Plugin() {
                     client.readRecords(ReadRecordsRequest(LeanBodyMassRecord::class, range)).records
                         .forEach { add("magra", it.time.toString(), it.mass.inKilograms) }
                 }
+                // osso e acqua corporea servono alla calibrazione con la DEXA; la bilancia può anche non scriverli
+                if (pBone in granted) try {
+                    client.readRecords(ReadRecordsRequest(BoneMassRecord::class, range)).records
+                        .forEach { add("osso", it.time.toString(), it.mass.inKilograms) }
+                } catch (e: Exception) {}
+                if (pWater in granted) try {
+                    client.readRecords(ReadRecordsRequest(BodyWaterMassRecord::class, range)).records
+                        .forEach { add("h2o", it.time.toString(), it.mass.inKilograms) }
+                } catch (e: Exception) {}
                 val out = JSObject()
                 out.put("giorni", days)
                 out.put("corpo", body)
