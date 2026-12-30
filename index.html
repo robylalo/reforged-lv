@@ -204,6 +204,7 @@ table.wk td.ok{color:var(--accent);font-weight:600}
 .vf input{min-width:0;height:36px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--fg);font:600 15px var(--body);padding:0 8px}
 .vf button{font:600 13px var(--body);height:36px;padding:0 10px;border-radius:8px;border:1px solid var(--accent);background:transparent;color:var(--accent);cursor:pointer}
 .src{font-size:11px;color:var(--muted);font-weight:500}
+.lnk{display:flex;justify-content:space-between;align-items:center;text-decoration:none;color:var(--muted)}.lnk span{color:var(--muted)}
 /* Vetro nero e verde in tutta l'app: bagliori verdi sfumati su nero, fissi, e pannelli semitrasparenti, verde per ciò che è attivo. */
 html.vetro:root:root{--bg:rgba(6,11,9,.42);--card:rgba(210,255,234,.065);--fg:#f1f6f3;--muted:#b7c6be;--line:rgba(214,240,227,.16);--pieno:#101613;
   --accent:#5cc597;--accent-soft:rgba(92,197,151,.2);--on-accent:#0d1411;--bad:#ff9d94;--warn:#f6b571;--warn-soft:rgba(74,48,18,.62);
@@ -358,7 +359,7 @@ const TB=[["L2-G2-05",2,{vincolo:"Ginocchio dx: serve anche a scaldare il ginocc
   ["L2-G2-03",2,{vincolo:"Ginocchio dx: arriva a ginocchio caldo (dopo il leg curl). Il fermo tiene la flessione caricata. Piedi medio-alti."}],
   ["L2-G3-02",2],["L2-G2-06",2],["L2-G3-04",2],["L2-G2-07",1],["L2-G1-05",2],["L2-G2-08",1],["L2-G1-08",1],["L2-G3-06",1],["ADD",2],["CARDIO",15]];
 const TBN=4;
-const VERSIONE="1.35"; // il numero dopo il punto è quello di V in sw.js
+const VERSIONE="1.36"; // il numero dopo il punto è quello di V in sw.js
 document.getElementById("vers").textContent=VERSIONE;
 /* Panca piana: si scrivono i kg di sole piastre, il bilanciere è sempre indicato a parte. "std" sostituisce il carico della scheda, che è in kg totali. */
 const BAR={"L2-G1-01":{kg:20,std:{carico:"30 kg",riferimento:"30 di piastre 4x8 (9/11)"}}};
@@ -763,7 +764,8 @@ function renderStorico(){
       const map=new Map(sedute.map(x=>[x.key,x]));j.sedute.forEach(x=>{if(x&&x.key)map.set(x.key,x)});sedute=[...map.values()];fixPanca(sedute);LS.set("sedute-locali",sedute);
       extra=[...new Set(extra.concat(j.extra||[]))];LS.set("presenze-extra",extra);
       if(j.scheda&&Array.isArray(j.scheda.esercizi)){scheda=j.scheda;LS.set("scheda",scheda)}
-      if(j.oggi&&j.oggi.giorni){for(const [d,v] of Object.entries(j.oggi.giorni)){if(!giorni[d])giorni[d]=v}saveGiorni();if(j.oggi.obiettivi){obj=Object.assign({},OBJ0,j.oggi.obiettivi);LS.set("oggi-obiettivi",obj)}}
+      if(j.oggi&&j.oggi.giorni){for(const [d,v] of Object.entries(j.oggi.giorni)){if(!giorni[d])giorni[d]=v}saveGiorni();if(j.oggi.obiettivi){obj=Object.assign({},OBJ0,j.oggi.obiettivi);LS.set("oggi-obiettivi",obj)}
+        if(Array.isArray(j.oggi.calib)){const m=new Map(calib.map(c=>[c.id,c]));j.oggi.calib.forEach(c=>{if(c&&c.id&&c.data&&c.dexa&&!m.has(c.id))m.set(c.id,c)});calib=[...m.values()];saveCal()}}
       if(j.esportato){const e=String(j.esportato).slice(0,10);if(e>(LS.get("ultimo-backup",null)||""))LS.set("ultimo-backup",e);statusText()}
       renderStorico();const m=document.getElementById("bMsg");m.className="msg";m.textContent="Backup ripristinato: "+j.sedute.length+" sedute."}
     catch(e){bMsg.className="msg err";bMsg.textContent="File non valido: scegli un backup salvato da questa app."}};
@@ -794,24 +796,62 @@ const FIELDS=[
   {k:"kcalAll",l:"Kcal bruciate allenamento",u:"kcal",step:"1"},{k:"kcalIn",l:"Kcal mangiate",u:"kcal",step:"1"},
   {k:"carb",l:"Carboidrati",u:"g",step:"1"},{k:"gras",l:"Grassi",u:"g",step:"1"},{k:"kcalOut",l:"Kcal consumate totali",u:"kcal",step:"1"},
   {k:"bf",l:"Massa grassa",u:"%",step:"0.1"},{k:"musc",l:"Massa muscolare",u:"kg",step:"0.1"},{k:"magra",l:"Massa magra",u:"kg",step:"0.1"},
-  {k:"peso",l:"Peso",u:"kg",step:"0.1"},{k:"vita",l:"Vita",u:"cm",step:"0.5"}];
-function saveGiorni(){kG=null;LS.set("oggi-giorni",giorni)}
-function gday(d){return giorni[d]||{}}
+  {k:"peso",l:"Peso",u:"kg",step:"0.1"},{k:"vita",l:"Vita",u:"cm",step:"0.5"},
+  /* x: solo dati della bilancia per la calibrazione DEXA, non compaiono in "Correggi a mano" */
+  {k:"osso",l:"Massa ossea",u:"kg",step:"0.1",x:1},{k:"h2o",l:"Acqua corporea",u:"kg",step:"0.1",x:1}];
+function saveGiorni(){kG=null;gC=null;fissaCal();LS.set("oggi-giorni",giorni)}
+/* gday: valori del giorno con la composizione corporea già corretta dalla DEXA; giorni[d] resta il dato grezzo della bilancia */
+let gC=null;
+function gday(d){const g=giorni[d];if(!g)return {};if(!calib.length)return g;gC=gC||{};return gC[d]||(gC[d]=applicaCal(g,d))}
 /* g.piu = aggiunte fatte con i pulsanti (proteine, acqua): si sommano a quanto arriva da Salute o da file, che altrimenti le cancellerebbe */
-function setField(d,k,v,src){const g=giorni[d]=giorni[d]||{};g.src=g.src||{};
+function setField(d,k,v,src){gC=null;const g=giorni[d]=giorni[d]||{};g.src=g.src||{};
   if(src==="manuale"){if(g.piu)delete g.piu[k]}
   else if(v!=null&&!isNaN(v)&&g.piu&&g.piu[k])v=Math.max(0,v+g.piu[k]);
   if(v===null||v===""||isNaN(v)){delete g[k];delete g.src[k]}else{g[k]=v;g.src[k]=src}}
-function aggiungi(d,k,n){const g=giorni[d]=giorni[d]||{},pre=g[k]||0,v=Math.max(0,pre+n);g.src=g.src||{};
+function aggiungi(d,k,n){gC=null;const g=giorni[d]=giorni[d]||{},pre=g[k]||0,v=Math.max(0,pre+n);g.src=g.src||{};
   if(!g.src[k]||g.src[k]==="manuale")g.src[k]="manuale";
   g[k]=v;g.piu=g.piu||{};g.piu[k]=(g.piu[k]||0)+v-pre}
 function addDays(iso,n){const [y,m,d]=iso.split("-").map(Number);const dt=new Date(y,m-1,d+n);return isoOf(dt)}
 function fmtSonno(min){return Math.floor(min/60)+"h "+String(Math.round(min%60)).padStart(2,"0")}
 function fmtN(n){return Math.round(n).toLocaleString("it-IT")}
-function lastVal(k,before){const ds=Object.keys(giorni).filter(d=>d<before&&giorni[d][k]!=null).sort();return ds.length?{d:ds[ds.length-1],v:giorni[ds[ds.length-1]][k]}:null}
+function lastVal(k,before){const ds=Object.keys(giorni).filter(d=>d<before&&gday(d)[k]!=null).sort();return ds.length?{d:ds[ds.length-1],v:gday(ds[ds.length-1])[k]}:null}
 function hit(d,k){const v=gday(d)[k];return v!=null&&v>=obj[k]}
 function streak(k){let d=today();if(!hit(d,k))d=addDays(d,-1);let n=0;while(hit(d,k)&&n<3650){n++;d=addDays(d,-1)}return n}
 function meter(v,t){return `<div class="meter"><i style="width:${Math.min(100,Math.round(100*(v||0)/t))}%"></i></div>`}
+
+/* ---------- calibrazione DEXA ----------
+   LS "calib": [{id, data: giorno della DEXA, dexa:{peso,bf,grassoKg,lean,osso,h2o}, bil:{data,peso,bf,magra,musc,osso,h2o} | null}].
+   Scarto = DEXA − bilancia nella pesata di confronto (di solito la mattina dopo). Ogni pesata usa la DEXA più recente fino a quel giorno;
+   quelle prima della prima DEXA usano la prima, così l'andamento non fa un salto il giorno della calibrazione.
+   Grasso: scarto in punti %; grasso kg e massa magra si ricavano dal peso. Muscolo, osso e acqua: scarto in kg.
+   Muscolo della bilancia ↔ "lean" della DEXA (tessuto magro senza osso). Se la DEXA non dà l'acqua, si stima come 73% della massa magra. */
+let calib=LS.get("calib",[]);
+const r1=v=>Math.round(v*10)/10;
+function saveCal(){gC=null;kG=null;LS.set("calib",calib)}
+function calOrd(){return calib.slice().sort((a,b)=>a.data.localeCompare(b.data))}
+function dexaRif(x){const p=x.peso||null;let bf=x.bf!=null?x.bf:null,gk=x.grassoKg!=null?x.grassoKg:null,osso=x.osso!=null?x.osso:null,lean=x.lean!=null?x.lean:null,ffm=null;
+  if(bf==null&&gk!=null&&p)bf=100*gk/p;if(gk==null&&bf!=null&&p)gk=p*bf/100;
+  if(p&&gk!=null)ffm=p-gk;else if(lean!=null&&osso!=null)ffm=lean+osso;
+  if(lean==null&&ffm!=null&&osso!=null)lean=ffm-osso;
+  const h2oSt=x.h2o==null&&ffm!=null,h2o=x.h2o!=null?x.h2o:ffm!=null?ffm*.73:null;
+  return {peso:p,bf,grassoKg:gk,magra:ffm,musc:lean,osso,h2o,h2oSt}}
+/* pesata di confronto: la prima con massa grassa dal giorno dopo la DEXA (fino a 3 giorni), altrimenti quella dello stesso giorno */
+function pesataDopo(d0){for(const n of [1,2,3,0]){const d=addDays(d0,n),g=giorni[d];if(g&&g.bf!=null)return bilDa(d)}return null}
+function bilDa(d){const g=giorni[d]||{},o={data:d};["peso","bf","magra","musc","osso","h2o"].forEach(k=>{if(g[k]!=null)o[k]=g[k]});
+  if(o.magra==null&&o.peso!=null&&o.bf!=null)o.magra=r1(o.peso*(1-o.bf/100));return o}
+function fissaCal(){let n=0;calib.forEach(c=>{if(!c.bil){const b=pesataDopo(c.data);if(b&&(b.data!==c.data||c.data<today())){c.bil=b;n++}}});if(n){gC=null;LS.set("calib",calib)}}
+function scarti(c){if(!c||!c.bil)return null;const r=dexaRif(c.dexa),b=c.bil,o={};
+  if(r.bf!=null&&b.bf!=null)o.bf=r.bf-b.bf;
+  ["magra","musc","osso","h2o"].forEach(k=>{if(r[k]!=null&&b[k]!=null)o[k]=r[k]-b[k]});return o}
+function calPer(d){const cs=calOrd().filter(c=>c.bil);if(!cs.length)return null;let c=cs[0];cs.forEach(x=>{if(x.data<=d)c=x});return c}
+function applicaCal(g,d){const c=calPer(d),s=scarti(c);if(!s)return g;
+  const o=Object.assign({},g),k={};
+  if(g.bf!=null&&s.bf!=null){o.bf=r1(Math.min(60,Math.max(3,g.bf+s.bf)));k.bf=1;
+    if(g.peso!=null){o.magra=r1(g.peso*(1-o.bf/100));o.grassoKg=r1(g.peso-o.magra);k.magra=k.grassoKg=1}}
+  else if(g.magra!=null&&s.magra!=null){o.magra=r1(g.magra+s.magra);k.magra=1}
+  ["musc","osso","h2o"].forEach(x=>{if(g[x]!=null&&s[x]!=null){o[x]=r1(g[x]+s[x]);k[x]=1}});
+  if(!Object.keys(k).length)return g;
+  o.cal={data:c.data,k};return o}
 
 /* ---------- bilancio calorico e percorso ----------
    Stime, non misure: consumo da Salute (calorie totali) o da formula di Katch-McArdle (peso e massa grassa) più attività;
@@ -947,10 +987,11 @@ function testoPeriodo(n){const t=today(),ds=[];for(let i=n-1;i>=0;i--)ds.push(ad
   const fo={};ds.forEach(d=>(gday(d).fonti||[]).forEach(([a,k,v],i)=>{const x=fo[a]=fo[a]||{g:0,u:0,k:0,v:0};x.g++;x.k+=k;x.v+=v;if(!i)x.u++}));
   if(Object.keys(fo).length)r.push("App dei pasti in Salute: "+Object.entries(fo).map(([a,x])=>`${a} ${x.g} gg, media ${Math.round(x.k/x.g)} kcal, ${x.v} voci, usata ${x.u} gg`).join(" · "));
   const ap=Object.entries(LS.get("hc-app-passi",{}));if(ap.length)r.push("App dei passi in Salute (si usa solo il Fitbit): "+ap.map(([a,n])=>`${a} ${n} voci`).join(" · "));
+  {const c=calPer(t),sc=scarti(c);if(sc)r.push(`Composizione corretta con la DEXA del ${fmtDate(c.data,true)}: scarto grasso ${sc.bf!=null?(sc.bf>0?"+":"")+v1(sc.bf)+" punti":"—"}${["musc","osso","h2o"].filter(k=>sc[k]!=null).map(k=>`, ${{musc:"muscolo",osso:"osso",h2o:"acqua"}[k]} ${sc[k]>0?"+":""}${v1(sc[k])} kg`).join("")}`)}
   r.push("");
   for(const d of ds){const g=gday(d),o=[],add=(l,k,u)=>{if(g[k]!=null)o.push(`${l} ${v1(g[k])}${u||""}`)};
     add("kcal","kcalIn");add("P","prot");add("C","carb");add("G","gras");{const v=consumoG(d);if(v){o.push(`consumate ${v.v}`);add("Fitbit","kcalG")}else add("consumate","kcalOut")}if(g.att&&g.att.length)o.push("attività "+g.att.map(a=>`${a[0]} ${a[1]}' ${a[2]} kcal${a[3]?" stimate":""}`).join(", "));else add("allenamento","kcalAll"," kcal");add("passi","passi");
-    if(g.sonno!=null)o.push("sonno "+fmtSonno(g.sonno));add("acqua","acqua"," ml");add("peso","peso"," kg");add("grasso","bf","%");add("muscolo","musc"," kg");add("magra","magra"," kg");add("vita","vita"," cm");
+    if(g.sonno!=null)o.push("sonno "+fmtSonno(g.sonno));add("acqua","acqua"," ml");add("peso","peso"," kg");add("grasso","bf","%");add("grasso kg","grassoKg"," kg");add("muscolo","musc"," kg");add("magra","magra"," kg");add("osso","osso"," kg");if(g.h2o!=null&&g.peso)o.push(`acqua corporea ${v1(100*g.h2o/g.peso)}%`);add("vita","vita"," cm");
     if(o.length)r.push(`${fmtDate(d)}${d===t?" (in corso)":""}: ${o.join(" · ")}`)}
   const se=sedute.filter(x=>x.data>=ds[0]&&x.data<=t).sort((a,b)=>a.data.localeCompare(b.data));
   r.push("",se.length?`Allenamenti: ${se.length}`:"Allenamenti: nessuno registrato nell'app");se.forEach(x=>r.push("",x.testo||summary(x)));
@@ -966,14 +1007,14 @@ function percorsoHTML(d,q){
     <p class="small">Date ${p.usa?`al ritmo dell'ultima settimana (−${fmtN(p.usa)} kcal al giorno)`:`con il deficit previsto (−${fmtN(p.pace)} kcal al giorno)`}, a massa magra costante. Se cresci di muscolo ci arrivi pesando di più.</p>
     ${tr.length?`<ul class="meals">${tr.map(([l,x,u])=>`<li><span>${l}, ${x.w} settimane</span><span>${p.f1(x.v)} ${u}</span></li>`).join("")}</ul>`:`<p class="small">L'andamento compare dopo 3 settimane di misure.</p>`}
     ${p.v?`<p class="cons"><b>Prossima mossa.</b> ${p.v}</p>`:""}
-    <p class="small">La bilancia a impedenza può sbagliare di 3-5 punti: guarda la tendenza e la vita, non il singolo giorno.</p></section>`}
+    <p class="small">${calPer(d)?`Valori della bilancia corretti con la DEXA del ${fmtDate(calPer(d).data)}. Guarda comunque la tendenza e la vita, non il singolo giorno.`:"La bilancia a impedenza può sbagliare di 3-5 punti: guarda la tendenza e la vita, non il singolo giorno."}</p></section>`}
 
 function renderOggi(){
-  const d=oggiDay||today();const g=gday(d);const isT=d===today();
+  const d=oggiDay||today();const g=gday(d),gr=giorni[d]||{};const isT=d===today();
   const P=presenze();const mon=isoOf(monday(new Date()));
   const sed=sedute.filter(s=>s.data===d);const q=quadro(d),cons=consigli(d,q);
   const val=(k,fmt,unit)=>g[k]!=null?`<div class="v">${fmt?fmt(g[k]):fmtN(g[k])}${unit?`<small>${unit}</small>`:""}</div>`:`<div class="v na">—</div>`;
-  const srcT=k=>{const x=g.src&&g.src[k];return x==="import"?` <span class="src">importato</span>`:x==="salute"?` <span class="src">da Salute${g.piu&&g.piu[k]?` ${g.piu[k]>0?"+":"−"} ${fmtN(Math.abs(g.piu[k]))} a mano`:""}</span>`:""};
+  const srcT=k=>{if(g.cal&&g.cal.k[k])return ` <span class="src">corretto DEXA</span>`;const x=g.src&&g.src[k];return x==="import"?` <span class="src">importato</span>`:x==="salute"?` <span class="src">da Salute${g.piu&&g.piu[k]?` ${g.piu[k]>0?"+":"−"} ${fmtN(Math.abs(g.piu[k]))} a mano`:""}</span>`:""};
   const prevW=lastVal("peso",d), prevV=lastVal("vita",d);
   const diff=(cur,prev,u)=>cur!=null&&prev?`<p class="s">${cur-prev.v>0?"+":""}${(cur-prev.v).toFixed(1).replace(".",",")} ${u} dal ${fmtDate(prev.d)}</p>`:(prev&&cur==null?`<p class="s">ultimo: ${String(prev.v).replace(".",",")} ${u} (${fmtDate(prev.d)})</p>`:"");
   const pasti=g.pasti?Object.entries(g.pasti):[];
@@ -1028,8 +1069,8 @@ function renderOggi(){
       ${week.map(x=>{const y=gday(x);return `<tr><td>${fmtDate(x)}</td><td class="${hit(x,"sonno")?"ok":""}">${y.sonno!=null?fmtSonno(y.sonno):"—"}</td><td class="${hit(x,"passi")?"ok":""}">${y.passi!=null?fmtN(y.passi):"—"}</td><td class="${hit(x,"prot")?"ok":""}">${y.prot!=null?fmtN(y.prot):"—"}</td><td>${y.kcalIn!=null?fmtN(y.kcalIn):"—"}</td><td>${(b=>b==null?"—":segno(b))(bilDi(x))}</td></tr>`}).join("")}
       </tbody></table></section>
     <details class="panel" id="dMan"><summary class="small">Correggi a mano</summary>
-      <form class="ed" id="oForm" style="margin-top:10px">${FIELDS.map(f=>`<label>${f.l}${f.u?" ("+f.u+")":""}<input type="number" inputmode="decimal" step="${f.step}" min="0" name="${f.k}" value="${g[f.k]!=null?(f.k==="sonno"?+(g[f.k]/60).toFixed(2):g[f.k]):""}"></label>`).join("")}
-        <button class="btn" type="submit" style="grid-column:1/-1">Salva ${isT?"oggi":fmtDate(d)}</button></form>
+      <form class="ed" id="oForm" style="margin-top:10px">${FIELDS.filter(f=>!f.x).map(f=>`<label>${f.l}${f.u?" ("+f.u+")":""}<input type="number" inputmode="decimal" step="${f.step}" min="0" name="${f.k}" value="${gr[f.k]!=null?(f.k==="sonno"?+(gr[f.k]/60).toFixed(2):gr[f.k]):""}"></label>`).join("")}
+        <button class="btn" type="submit" style="grid-column:1/-1">Salva ${isT?"oggi":fmtDate(d)}</button></form>${g.cal?`<p class="small">Qui scrivi i valori della bilancia: grasso e muscolo si correggono da soli con la DEXA.</p>`:""}
       <p class="msg" id="oMsg" aria-live="polite"></p></details>
     <details class="panel" id="dObj"><summary class="small">Obiettivi</summary>
       <form class="ed" id="gForm" style="margin-top:10px">
@@ -1044,6 +1085,7 @@ function renderOggi(){
         <label>Grasso, prima tappa (%)<input type="number" name="bfHi" value="${obj.bfHi}" min="8" max="40" step="0.5"></label>
         <label>Grasso, traguardo (%)<input type="number" name="bfLo" value="${obj.bfLo}" min="8" max="40" step="0.5"></label>
         <button class="btn ghost" type="submit" style="align-self:end">Salva obiettivi</button></form></details>
+    <a class="panel lnk small" href="#dexa">Calibrazione DEXA<span>${calPer(today())?"attiva dal "+fmtDate(calPer(today()).data):calib.length?"in attesa della pesata":"›"}</span></a>
   </div>`;
   const keep=()=>{const y=window.scrollY,ap=[...view.querySelectorAll("details[open]")].map(x=>x.id);renderOggi();
     ap.forEach(i=>{const e=document.getElementById(i);if(e)e.open=true});window.scrollTo(0,y)};
@@ -1053,7 +1095,7 @@ function renderOggi(){
   document.getElementById("vForm").onsubmit=ev=>{ev.preventDefault();const v=+String(new FormData(ev.target).get("v")||"").replace(",",".");
     if(!(v>=40&&v<=200))return;setField(d,"vita",Math.round(v*10)/10,"manuale");saveGiorni();keep()};
   document.getElementById("oForm").onsubmit=ev=>{ev.preventDefault();const fd=new FormData(ev.target);
-    FIELDS.forEach(f=>{const raw=String(fd.get(f.k)||"").replace(",",".").trim();const cur=gday(d)[f.k];
+    FIELDS.filter(f=>!f.x).forEach(f=>{const raw=String(fd.get(f.k)||"").replace(",",".").trim();const cur=(giorni[d]||{})[f.k];
       let v=raw===""?null:+raw;if(v!=null&&f.k==="sonno")v=Math.round(v*60);
       if(v!==(cur==null?null:cur)&&!(f.k==="sonno"&&cur!=null&&v!=null&&Math.abs(v-cur)<1))setField(d,f.k,v,"manuale")});
     saveGiorni();keep();const m=document.getElementById("oMsg");m.className="msg";m.textContent="Salvato."};
@@ -1130,7 +1172,9 @@ function roleOf(h){const n=normH(splitCamel(h)),w=n.split(" ");const has=re=>re.
   if(has(/^(total )?(fat|fats|grassi)( totali)?( g)?$/))return "gras";
   if(has(/fat mass|massa grassa|body fat|grasso corporeo/))return has(/kg|lb/)&&!/%/.test(h)?"grassoKg":"bf";
   if(has(/muscle|muscol/))return "musc";
-  if(has(/lean|massa magra/))return "magra";
+  if(has(/\b(bone|osso|ossea)\b/))return "osso";
+  if(has(/body water|acqua corporea|total body water|hydration/)&&(has(/\bkg\b|%|percent/)||has(/body water|acqua corporea/)))return /%|percent/.test(h)||has(/percent/)?"h2oPct":"h2o";
+  if(has(/lean|massa magra|fat free/))return "magra";
   if(has(/step|passi/))return "passi";
   if(has(/sleep|sonno/))return has(/stage|fase|score|punteggio/)?null:"sonno";
   if(has(/(^| )(hydration|water|acqua|idratazione)\b/))return has(/\bkg\b/)?null:"acqua";
@@ -1182,7 +1226,8 @@ function importText(text,name){
     else if(roles.kcal&&fileKind==="kcalAll"){let v=parseNum(r[roles.kcal]);if(kj(roles.kcal))v/=4.184;put(day,"kcalAll",v,src,"sum")}
     if(roles.acqua){let v=parseNum(r[roles.acqua]);if(v<20)v*=1000;put(day,"acqua",v,src,"sum")}
     if(roles.peso){let v=parseNum(r[roles.peso]);if(/lb|pound/i.test(roles.peso))v*=0.4536;put(day,"peso",v,src,"last")}
-    ["bf","musc","magra"].forEach(k=>{if(roles[k])put(day,k,parseNum(r[roles[k]]),src,"last")});
+    ["bf","musc","magra","osso","h2o"].forEach(k=>{if(roles[k])put(day,k,parseNum(r[roles[k]]),src,"last")});
+    if(roles.h2oPct&&roles.peso){const w=parseNum(r[roles.peso]),f=parseNum(r[roles.h2oPct]);if(w>0&&f>0)put(day,"h2o",w*f/100,src,"last")}
     if(roles.grassoKg&&roles.peso){const w=parseNum(r[roles.peso]),f=parseNum(r[roles.grassoKg]);if(w>0&&f>0)put(day,"bf",100*f/w,src,"last")}
     if(roles.vita)put(day,"vita",parseNum(r[roles.vita]),src,"last");
     if(roles.value&&!roles.type&&fileKind&&fileKind!=="sonno"){const v=parseNum(r[roles.value]);
@@ -1196,10 +1241,81 @@ function importText(text,name){
   for(const [d,a] of Object.entries(agg)){days[d]={};
     for(const [k,b] of Object.entries(a)){if(k==="pasti"){days[d].pasti=Object.fromEntries(Object.entries(b).map(([n,p])=>[n,{kcal:Math.round(p.kcal),prot:Math.round(p.prot)}]));continue}
       const vs=Object.values(b.by);let v=Math.max(...vs);
-      v=["peso","vita","bf","musc","magra"].includes(k)?Math.round(v*10)/10:Math.round(v);days[d][k]=v}}
+      v=["peso","vita","bf","musc","magra","osso","h2o"].includes(k)?Math.round(v*10)/10:Math.round(v);days[d][k]=v}}
   return {days,found,cols:head}}
 function mergeDays(days){for(const [d,v] of Object.entries(days)){if(!/^\d{4}-\d{2}-\d{2}$/.test(d))continue;
   FIELDS.forEach(f=>{if(v[f.k]!=null)setField(d,f.k,+v[f.k],"import")});if(v.pasti)giorni[d].pasti=v.pasti}}
+
+/* ---------- schermata calibrazione DEXA (#dexa) ----------
+   Unico posto dove si inseriscono DEXA e pesata di confronto: le altre schermate mostrano solo i valori già corretti */
+let calEdit=null;
+function renderDexa(){
+  fissaCal();
+  const k1=v=>v==null||isNaN(v)?"—":(Math.round(v*10)/10).toLocaleString("it-IT"),sg=v=>v==null?"—":(v>0?"+":v<0?"−":"")+k1(Math.abs(v));
+  const cs=calOrd(),att=calPer(today()),ed=calEdit?calib.find(c=>c.id===calEdit):null;
+  const VOCI=[["bf","Grasso","%"],["grassoKg","Grasso","kg"],["magra","Massa magra (con osso)","kg"],["musc","Muscolo (lean)","kg"],["osso","Osso","kg"],["h2o","Acqua","kg"]];
+  const tabCal=c=>{const r=dexaRif(c.dexa),b=c.bil?Object.assign({grassoKg:c.bil.peso!=null&&c.bil.bf!=null?c.bil.peso*c.bil.bf/100:null},c.bil):null,sc=scarti(c)||{};
+    if(b&&sc.bf!=null&&b.grassoKg!=null&&r.grassoKg!=null)sc.grassoKg=r.grassoKg-b.grassoKg;
+    return `<table class="wk"><thead><tr><th></th><th>DEXA</th><th>Bilancia</th><th>Scarto</th></tr></thead><tbody>
+      <tr><td>Peso</td><td>${k1(r.peso)}</td><td>${b?k1(b.peso):"—"}</td><td></td></tr>
+      ${VOCI.map(([k,l,u])=>`<tr><td>${l} <small>${u}</small></td><td>${k1(r[k])}${k==="h2o"&&r.h2oSt?"*":""}</td><td>${b?k1(b[k]):"—"}</td><td><b>${sg(sc[k])}</b></td></tr>`).join("")}
+      </tbody></table>${r.h2oSt?`<p class="small">* acqua stimata dalla DEXA: 73% della massa magra.</p>`:""}`};
+  /* ultima pesata: bilancia e valori corretti, per tutti i valori */
+  const ul=Object.keys(giorni).filter(d=>giorni[d].bf!=null).sort().pop(),gr=ul?giorni[ul]:null,gc=ul?gday(ul):null;
+  const ultima=gr&&gc.cal?`<section class="panel"><h2>Ultima pesata, ${fmtDate(ul,true)}</h2>
+    <table class="wk"><thead><tr><th></th><th>Bilancia</th><th>Corretto</th></tr></thead><tbody>
+    ${[["bf","Grasso","%"],["grassoKg","Grasso","kg"],["magra","Massa magra","kg"],["musc","Muscolo","kg"],["osso","Osso","kg"],["h2o","Acqua","kg"]].map(([k,l,u])=>{const rv=k==="grassoKg"?(gr.peso!=null&&gr.bf!=null?gr.peso*gr.bf/100:null):k==="magra"&&gr.magra==null&&gr.peso!=null?gr.peso*(1-gr.bf/100):gr[k];
+      return rv==null&&gc[k]==null?"":`<tr><td>${l} <small>${u}</small></td><td>${k1(rv)}</td><td><b>${k1(gc[k])}</b></td></tr>`}).join("")}
+    </tbody></table>${gr.h2o!=null&&gr.peso?`<p class="small">Acqua ${k1(100*gr.h2o/gr.peso)}% sulla bilancia, ${k1(100*gc.h2o/gr.peso)}% corretta.</p>`:""}</section>`:"";
+  const dx=ed?ed.dexa:{},bx=ed&&ed.bil?ed.bil:{},dd=ed?ed.data:today();
+  const inp=(n,l,v,st)=>`<label>${l}<input type="number" inputmode="decimal" step="${st||"0.1"}" min="0" name="${n}" value="${v!=null?v:""}"></label>`;
+  view.innerHTML=`<div class="list">
+    <header class="dnav"><a class="btn ghost" href="#oggi" style="width:auto;padding:0 12px;display:flex;align-items:center">‹ Oggi</a><h1 style="flex:1">Calibrazione DEXA</h1></header>
+    <section class="panel"><p class="small">Fai la DEXA total body e il giorno dopo pesati sulla Withings come sempre, a digiuno. Qui inserisci il referto: l'app calcola lo scarto tra bilancia e DEXA per ogni valore e corregge tutte le pesate. Con una nuova DEXA lo scarto si ricalcola e vale dalle pesate di quel giorno in poi.</p>
+    ${att?"":`<p class="small" style="margin-top:6px">${cs.length?"DEXA inserita: la correzione parte appena arriva la pesata di confronto.":"Nessuna DEXA: l'app mostra i valori della bilancia così come sono."}</p>`}</section>
+    ${cs.slice().reverse().map(c=>`<section class="panel"><h2>DEXA del ${fmtDate(c.data,true)}${c===att?" · in uso":""}</h2>
+      ${c.bil?`<p class="small">Confronto con la pesata del ${fmtDate(c.bil.data,true)}.</p>`:`<p class="small">In attesa della pesata: la prendo da sola dal giorno dopo la DEXA (fino a 3 giorni).</p>`}
+      ${tabCal(c)}
+      <div class="btns" style="margin-top:8px"><button class="btn ghost" type="button" data-ce="${c.id}">Modifica</button><button class="btn ghost" type="button" data-cd="${c.id}">Elimina</button></div></section>`).join("")}
+    ${ultima}
+    <section class="panel" id="cNuova"><h2>${ed?"Modifica DEXA del "+fmtDate(ed.data):"Nuova DEXA"}</h2>
+      <form class="ed" id="cForm" style="margin-top:6px">
+        <label style="grid-column:1/-1">Giorno della DEXA<input type="date" name="data" value="${dd}" max="${today()}" required></label>
+        ${inp("dPeso","Peso totale (kg)",dx.peso)}${inp("dBf","Grasso (%)",dx.bf)}
+        ${inp("dGk","Grasso (kg)",dx.grassoKg)}${inp("dLean","Lean, senza osso (kg)",dx.lean)}
+        ${inp("dOsso","Osso, BMC (kg)",dx.osso,"0.01")}${inp("dH2o","Acqua (kg, se c'è)",dx.h2o)}
+        <p class="small" style="grid-column:1/-1">Basta peso e grasso (% o kg); gli altri valori rendono lo scarto completo. Il muscolo della bilancia si confronta con la lean della DEXA.</p>
+        <h3 class="small" style="grid-column:1/-1;margin-top:6px"><b>Pesata di confronto</b> · lascia vuoto e la prende da sola dal giorno dopo</h3>
+        <label style="grid-column:1/-1">Giorno della pesata<input type="date" name="bData" value="${bx.data||""}" max="${today()}"></label>
+        ${inp("bPeso","Peso (kg)",bx.peso)}${inp("bBf","Grasso (%)",bx.bf)}
+        ${inp("bMusc","Muscolo (kg)",bx.musc)}${inp("bMagra","Massa magra (kg)",bx.magra)}
+        ${inp("bOsso","Osso (kg)",bx.osso)}${inp("bH2o","Acqua (kg)",bx.h2o)}
+        <button class="btn" type="submit" style="grid-column:1/-1">Calcola scarto e salva</button>
+        ${ed?`<button class="btn ghost" type="button" id="cAnn" style="grid-column:1/-1">Annulla modifica</button>`:""}</form>
+      <p class="msg" id="cMsg" aria-live="polite"></p></section>
+    ${SaluteP?`<section class="panel"><p class="small">Osso e acqua arrivano da Salute solo se la bilancia li scrive e se l'app ha il permesso.</p>
+      <div class="btns" style="margin-top:6px"><button class="btn ghost" type="button" id="cPerm" style="grid-column:1/-1">Consenti osso e acqua</button></div></section>`:""}
+  </div>`;
+  const f=document.getElementById("cForm"),m=document.getElementById("cMsg");
+  /* cambiando il giorno della pesata si ricaricano i valori della bilancia di quel giorno */
+  f.bData.onchange=()=>{const b=f.bData.value?bilDa(f.bData.value):{};[["bPeso","peso"],["bBf","bf"],["bMusc","musc"],["bMagra","magra"],["bOsso","osso"],["bH2o","h2o"]].forEach(([n,k])=>f[n].value=b[k]!=null?b[k]:"")};
+  f.onsubmit=ev=>{ev.preventDefault();const fd=new FormData(f),n=k=>{const v=String(fd.get(k)||"").replace(",",".").trim();return v===""||isNaN(+v)?null:+v};
+    const data=String(fd.get("data")||"");if(!/^\d{4}-\d{2}-\d{2}$/.test(data))return;
+    const dexa={peso:n("dPeso"),bf:n("dBf"),grassoKg:n("dGk"),lean:n("dLean"),osso:n("dOsso"),h2o:n("dH2o")};
+    const r=dexaRif(dexa);if(r.bf==null||r.bf<3||r.bf>60){m.className="msg err";m.textContent="Serve il grasso della DEXA: % oppure kg insieme al peso totale.";return}
+    Object.keys(dexa).forEach(k=>{if(dexa[k]==null)delete dexa[k]});
+    let bil=null;const bd=String(fd.get("bData")||"");
+    if(bd){bil={data:bd};[["bPeso","peso"],["bBf","bf"],["bMusc","musc"],["bMagra","magra"],["bOsso","osso"],["bH2o","h2o"]].forEach(([x,k])=>{const v=n(x);if(v!=null)bil[k]=v});
+      if(bil.magra==null&&bil.peso!=null&&bil.bf!=null)bil.magra=r1(bil.peso*(1-bil.bf/100));
+      if(bil.bf==null){m.className="msg err";m.textContent="Nella pesata di confronto serve il grasso %.";return}}
+    const id=ed?ed.id:"dexa-"+data+"-"+Date.now().toString(36);
+    calib=calib.filter(c=>c.id!==id).concat([{id,data,dexa,bil}]);calEdit=null;saveCal();fissaCal();renderDexa();
+    const m2=document.getElementById("cMsg");m2.className="msg";m2.textContent=calib.find(c=>c.id===id).bil?"Scarto calcolato: le pesate ora sono corrette.":"DEXA salvata: lo scarto si calcola con la pesata di domani."};
+  view.querySelectorAll("[data-ce]").forEach(b=>b.onclick=()=>{calEdit=b.dataset.ce;renderDexa();document.getElementById("cNuova").scrollIntoView()});
+  view.querySelectorAll("[data-cd]").forEach(b=>b.onclick=()=>{if(b.dataset.armed){calib=calib.filter(c=>c.id!==b.dataset.cd);if(calEdit===b.dataset.cd)calEdit=null;saveCal();renderDexa()}else{b.dataset.armed=1;b.textContent="Tocca di nuovo per eliminare"}});
+  const an=document.getElementById("cAnn");if(an)an.onclick=()=>{calEdit=null;renderDexa()};
+  const pe=document.getElementById("cPerm");if(pe)pe.onclick=async()=>{try{await SaluteP.authorize();await hcSync(30,false);renderDexa()}catch(e){m.className="msg err";m.textContent=String(e&&e.message||e)}};
+}
 
 /* ---------- app Android: Connessione Salute, condivisione, backup ----------
    Nell'APK (Capacitor) c'è window.Capacitor; nella PWA no, e tutto questo resta spento. */
@@ -1295,12 +1411,12 @@ document.addEventListener("visibilitychange",()=>{if(document.visibilityState===
 /* ---------- routing ---------- */
 function route(){
   const v=(location.hash||"").slice(1);
-  const cur=["oggi","g1","g2","g3","g4","storico"].includes(v)?v:"g"+nextDay();
+  const cur=["oggi","g1","g2","g3","g4","storico","dexa"].includes(v)?v:"g"+nextDay();
   document.querySelectorAll("#nav a .oggi").forEach(x=>x.remove());
   const ta=document.querySelector(`#nav a[data-v="g${nextDay()}"]`);if(ta){const i=document.createElement("i");i.className="oggi";i.title="oggi";ta.firstChild.after(i)}
-  document.querySelectorAll("#nav a").forEach(a=>a.setAttribute("aria-current",a.dataset.v===cur?"page":"false"));
+  document.querySelectorAll("#nav a").forEach(a=>a.setAttribute("aria-current",a.dataset.v===(cur==="dexa"?"oggi":cur)?"page":"false"));
   statusEl.hidden=cur!=="storico";
-  if(cur==="storico"){curKey=null;updateBar();renderStorico()}else if(cur==="oggi"){curKey=null;updateBar();renderOggi()}else{const g=+cur.slice(1);renderDay(g!==TBN&&LS.get("modo-g"+g,"")==="b"?g+"b":g)}
+  if(cur==="storico"){curKey=null;updateBar();renderStorico()}else if(cur==="dexa"){curKey=null;updateBar();renderDexa()}else if(cur==="oggi"){curKey=null;updateBar();renderOggi()}else{const g=+cur.slice(1);renderDay(g!==TBN&&LS.get("modo-g"+g,"")==="b"?g+"b":g)}
 }
 window.addEventListener("hashchange",()=>{route();window.scrollTo(0,0)});
 document.getElementById("sbEnd").onclick=()=>{const f=document.getElementById("fineT");if(!f)return;
@@ -1316,7 +1432,7 @@ try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}ca
 hcAuto();document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")hcAuto()});
 if(!CAP&&"serviceWorker" in navigator){window.addEventListener("load",()=>navigator.serviceWorker.register("sw.js").catch(()=>{}))}
 function backupObj(){return {app:"reforged-lv",versione:1,esportato:new Date().toISOString(),sedute,extra,scheda:scheda===EMBED?null:scheda,
-  bozze:[1,2,3,4,"1b","2b","3b"].map(n=>LS.get("bozza-g"+n,null)).filter(Boolean),oggi:{giorni,obiettivi:obj}}}
+  bozze:[1,2,3,4,"1b","2b","3b"].map(n=>LS.get("bozza-g"+n,null)).filter(Boolean),oggi:{giorni,obiettivi:obj,calib}}}
 </script>
 
 </body></html>
